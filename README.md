@@ -12,7 +12,7 @@ Visit [the home page](http://localhost:4200/) after [starting CivicOps](#clone-a
 
 ### Demo administrator dashboard
 
-This example uses a fictional nonprofit and synthetic records in a local PostgreSQL database. The dashboard shows $180,000 awarded, $56,750 spent and two reports due in the next 30 days. A new installation starts without a demo account or seeded financial data.
+This example uses a fictional nonprofit and synthetic records in a local PostgreSQL database. The grant portfolio shows $180,000 awarded, $56,750 spent and two reports due in the next 30 days. The dashboard now also shows other program summaries according to the signed-in member's role. A new installation starts without a demo account or seeded financial data.
 
 ![Avery Morgan’s dashboard for Harbor Community Network with four grants, three active grants and a remaining balance of $123,250](docs/screenshots/demo-dashboard.png)
 
@@ -44,14 +44,14 @@ CivicOps is a modular monolith: one application with explicit domain boundaries,
                  CivicOps Core
        +---------------+---------------+
        |               |               |
-    Identity         Audit       Notifications
+    Identity     Organizations    Memberships
                        |
                   PostgreSQL
 ```
 
 ## Release candidate: 0.1.0
 
-The original backend roadmap is complete. Version 0.1.0 provides a Java 21 / Spring Boot modular monolith, PostgreSQL 16 persistence, Flyway-managed schema, stable `/api/v1` REST contracts, OpenAPI UI, an Angular application shell, Docker Compose, Kubernetes starter manifests, and CI. Core implements organizations, users, memberships, role rules, BCrypt password hashing, JWT access tokens, rotating refresh tokens, and live organization authorization lookups.
+Version 0.1.0 provides a Java 21 / Spring Boot modular monolith, PostgreSQL 16 persistence, Flyway-managed schema, stable `/api/v1` REST contracts, OpenAPI UI, an Angular application shell, Docker Compose, Kubernetes starter manifests, and CI. Core implements organizations, users, memberships, role rules, BCrypt password hashing, JWT access tokens, rotating refresh tokens, and live organization authorization lookups. See the [roadmap](#roadmap) for open workflows.
 
 Authentication follows this path:
 
@@ -59,7 +59,7 @@ Authentication follows this path:
 Login -> JWT access token -> CivicOpsPrincipal -> organization membership -> role authorization -> service
 ```
 
-Access tokens contain only the user ID and standard issuer/time/token claims. User activation and organization authorization are resolved from the database, so deactivation and membership changes take effect without waiting for an access token to expire.
+Access tokens contain the user ID, session version and standard issuer, time and token claims. CivicOps checks account status, organization status and membership against the database on each protected request. Password resets and account suspension invalidate earlier sessions.
 
 Phase 3 adds organization-scoped volunteer profiles, normalized skills, opportunities, shifts, capacity-safe assignments, check-in/out, submitted and approved hours, self-service routes, and summary reporting. Volunteer totals are calculated from approved hour entries rather than stored as mutable counters.
 
@@ -292,8 +292,12 @@ Login keeps access and refresh tokens and the selected organization in tab-scope
 
 Phase 15 provides the authenticated application shell, organization switching, role-aware navigation, stable API error and pagination handling, a truthful grant dashboard, and the complete Grant workflow. Phase 16.1 adds organization-scoped Angular workflows for Grant Reporting, Volunteers, Events, and Donations. Phase 16.2 adds Cases, Equipment, and Facilities. Phase 16.3 adds Scholarships, Food Pantry, and Board Management. These screens preserve backend lifecycle commands, privacy-safe summaries, backend-authoritative capacity, financial, inventory, governance, Case, and utilization reporting, immutable historical records, and Facility/Pantry timezone semantics. See [frontend architecture](docs/FRONTEND_ARCHITECTURE.md).
 
+Use `/account` for email verification and password changes. Operators with a platform grant can use `/platform` without joining a nonprofit. See [first administrator and mail setup](#first-administrator-and-mail-setup) before enabling these workflows. The [live browser guide](docs/LIVE_WORKFLOWS.md) covers repeatable tests against a disposable database.
+
 Frontend feature routes use the selected organization ID:
 
+- `/organizations/:organizationId/members` for invitations, role changes and organization audit history
+- `/organizations/:organizationId/inbox` for updates and delivery preferences
 - `/organizations/:organizationId/grants` and `/grant-reporting`
 - `/organizations/:organizationId/volunteers`
 - `/organizations/:organizationId/events`
@@ -342,9 +346,17 @@ No real credentials are committed. Passwords are BCrypt-hashed and never returne
 
 Refresh tokens are opaque random values. Only their SHA-256 hashes are stored. Every successful refresh revokes the presented token and creates a replacement; logout revokes the supplied refresh token. Expired, revoked, and reused tokens return a generic authentication error.
 
-`SYSTEM_ADMIN` remains a platform role and is not stored in organization memberships. Platform-administration behavior is not implemented yet.
+Platform access is a separate account permission. An `ORG_ADMIN` may grant only organization roles. A platform administrator needs a membership to access a nonprofit's program data. The last active administrator at each level is protected against removal.
 
 Swagger UI defines Bearer JWT authorization. Obtain an access token from `/api/v1/auth/login`, select **Authorize**, and paste the token.
+
+### First administrator and mail setup
+
+1. Back up existing data before upgrading. Flyway V15–V17 add audit records, account lifecycle controls and the inbox. Test the upgrade and a restore in an isolated environment first.
+2. To provision the **first platform administrator**, set `CIVICOPS_BOOTSTRAP_EMAIL` to a new address and `CIVICOPS_BOOTSTRAP_PASSWORD` to a unique secret of at least 12 characters and at most 72 UTF-8 bytes. Start the API, sign in and verify **Platform administration**. An existing public signup cannot be promoted by matching its email. Remove both variables and recreate the API container. Leave both unset for installations without a platform administrator.
+3. To enable account links, set `CIVICOPS_SITE_URL` to the public HTTPS origin and `CIVICOPS_MAIL_FROM` to an approved sender. Configure `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT` (587 by default in Compose), `SPRING_MAIL_USERNAME` and `SPRING_MAIL_PASSWORD`. Use an SMTP server that supports STARTTLS. Keep credentials in deployment secrets. Test actual delivery separately from API health. Without mail, the in-app inbox and signed-in password changes still work.
+4. Verify the administrator's email in **My account**. Have a second operator verify a separate account before granting platform access. Use **Members & audit** to invite staff or adjust roles. Members can accept an invitation with an existing account or create a new one. Invitations expire after 48 hours, verification links after one hour and reset links after 30 minutes. Request a fresh link after delivery failure.
+5. Set `CIVICOPS_AUDIT_RETENTION_DAYS` to a positive number appropriate for the nonprofit. It defaults to 365 days. Inbox entries expire after 90 days. Review access, retention, email providers and backups using the [security](docs/SECURITY.md) and [EU readiness](docs/EU_READINESS.md) guides.
 
 ## Volunteer API workflow
 
@@ -502,14 +514,21 @@ Donor filters are `type`, normalized `email`, and `anonymous`; safe sorts are `l
 
 ## Roadmap
 
-1. Platform administration and account lifecycle workflows
-2. Events, registration, waitlist, volunteer integration
-3. Dashboards, audit events, notifications, and the remaining civic operations modules
+The [roadmap](docs/ROADMAP.md) tracks the five implementation steps and remaining deployment checks. The [live workflow matrix](docs/LIVE_WORKFLOWS.md) maps the main browser tests to roles and expected results.
+
+| Step | What you can do |
+| --- | --- |
+| 1. Events and volunteers | Manage registration, waiting lists and attendance. Link an existing volunteer profile and attribute approved hours to a grant through a shift assignment. |
+| 2. Audit history | Review platform or organization actions by date and action type. |
+| 3. Account lifecycle | Provision platform administrators, manage memberships, suspend and restore access, verify email and recover accounts. |
+| 4. Dashboards and inbox | View role-specific summaries, read event and grant updates and choose email preferences. |
+| 5. Workflow verification | Run the [live suite](civicops-web/e2e-live/) across all 11 program modules using synthetic records. |
 
 ## Contributing and license
 
-Contributions are welcome. Add a license before the first public release; no license is declared yet.
-# Event Management
+Contributions are welcome. CivicOps uses the [Apache License 2.0](LICENSE).
+
+## Event Management
 
 Event Management is an organization-scoped module for community programming. Its lifecycle is:
 

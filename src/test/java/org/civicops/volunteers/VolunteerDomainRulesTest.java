@@ -111,6 +111,7 @@ class VolunteerDomainRulesTest {
     VolunteerAssignment assignment = new VolunteerAssignment(null, v, null);
     Instant now = Instant.now();
     assignment.checkIn(now);
+    assertThatThrownBy(assignment::cancel).isInstanceOf(BusinessRuleException.class);
     assertThatThrownBy(() -> assignment.checkIn(now.plusSeconds(1)))
         .isInstanceOf(BusinessRuleException.class);
     assignment.checkOut(now.plusSeconds(2));

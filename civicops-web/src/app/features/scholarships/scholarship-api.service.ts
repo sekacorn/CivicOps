@@ -171,9 +171,8 @@ export class ScholarshipApiService {
   }
 
   assignments(org: string, applicationId: string) {
-    return this.http.get<PageResponse<ReviewAssignment>>(
+    return this.http.get<ReviewAssignment[]>(
       `${this.org(org)}/scholarship-applications/${applicationId}/reviewers`,
-      { params: { page: 0, size: 50, sort: "assignedAt,asc" } },
     );
   }
 
@@ -189,16 +188,14 @@ export class ScholarshipApiService {
   }
 
   reviews(org: string, applicationId: string) {
-    return this.http.get<PageResponse<ScholarshipReview>>(
+    return this.http.get<ScholarshipReview[]>(
       `${this.org(org)}/scholarship-applications/${applicationId}/reviews`,
-      { params: { page: 0, size: 50, sort: "submittedAt,desc" } },
     );
   }
 
   documents(org: string, applicationId: string) {
-    return this.http.get<PageResponse<ScholarshipDocument>>(
+    return this.http.get<ScholarshipDocument[]>(
       `${this.org(org)}/scholarship-applications/${applicationId}/documents`,
-      { params: { page: 0, size: 50, sort: "uploadedAt,desc" } },
     );
   }
 

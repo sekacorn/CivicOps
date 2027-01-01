@@ -1,7 +1,7 @@
 import { Component, inject, OnInit, signal } from "@angular/core";
 import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
 import { ActivatedRoute, RouterLink } from "@angular/router";
-import { forkJoin } from "rxjs";
+import { forkJoin, of } from "rxjs";
 import { ApiErrorService } from "../../core/http/api-error.service";
 import { ApiError } from "../../core/models/api.models";
 import {
@@ -25,7 +25,7 @@ import { FormFeedbackDirective } from "../form-feedback.directive";
     StatusBadgeComponent,
   ],
   template: `
-    <a class="back-link" [routerLink]="['..']">Back to board</a>
+    <a class="back-link" routerLink="../..">Back to board</a>
     <cop-api-error [error]="error()" />
     @if (motion(); as motion) {
       <header class="page-header">
@@ -85,7 +85,7 @@ import { FormFeedbackDirective } from "../form-feedback.directive";
           </button>
         </div>
       }
-      @if (canBoardMember()) {
+      @if (canBoardMember() && motion.status === "VOTING" && !voted()) {
         <form
           copFormFeedback
           class="panel compact-form"
@@ -102,6 +102,9 @@ import { FormFeedbackDirective } from "../form-feedback.directive";
           >
           <button class="button button--primary">Vote</button>
         </form>
+      }
+      @if (voted()) {
+        <p role="status">Your vote was recorded.</p>
       }
       @if (canManage()) {
         <form
@@ -127,32 +130,34 @@ import { FormFeedbackDirective } from "../form-feedback.directive";
           </button>
         </form>
       }
-      <section
-        class="panel table-wrap"
-        tabindex="0"
-        role="region"
-        aria-label="Motion votes"
-      >
-        <h2>Votes</h2>
-        <table aria-label="Motion votes">
-          <thead>
-            <tr>
-              <th scope="col">Member</th>
-              <th scope="col">Choice</th>
-              <th scope="col">Cast</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (vote of votes(); track vote.id) {
+      @if (canManage()) {
+        <section
+          class="panel table-wrap"
+          tabindex="0"
+          role="region"
+          aria-label="Motion votes"
+        >
+          <h2>Votes</h2>
+          <table aria-label="Motion votes">
+            <thead>
               <tr>
-                <th scope="row">{{ vote.boardMemberId }}</th>
-                <td>{{ vote.choice }}</td>
-                <td>{{ vote.castAt }}</td>
+                <th scope="col">Member</th>
+                <th scope="col">Choice</th>
+                <th scope="col">Cast</th>
               </tr>
-            }
-          </tbody>
-        </table>
-      </section>
+            </thead>
+            <tbody>
+              @for (vote of votes(); track vote.id) {
+                <tr>
+                  <th scope="row">{{ vote.boardMemberId }}</th>
+                  <td>{{ vote.choice }}</td>
+                  <td>{{ vote.castAt }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </section>
+      }
     }
   `,
   styles: `
@@ -205,6 +210,7 @@ export class BoardMotionDetailComponent implements OnInit {
   private readonly context = inject(OrganizationContextService);
   readonly motion = signal<BoardMotion | null>(null);
   readonly votes = signal<BoardVote[]>([]);
+  readonly voted = signal(false);
   readonly error = signal<ApiError | null>(null);
   organizationId = "";
   motionId = "";
@@ -240,7 +246,9 @@ export class BoardMotionDetailComponent implements OnInit {
   load(): void {
     forkJoin({
       motion: this.api.motion(this.organizationId, this.motionId),
-      votes: this.api.votes(this.organizationId, this.motionId),
+      votes: this.canManage()
+        ? this.api.votes(this.organizationId, this.motionId)
+        : of([]),
     }).subscribe({
       next: (result) => {
         this.motion.set(result.motion);
@@ -277,7 +285,10 @@ export class BoardMotionDetailComponent implements OnInit {
     this.api
       .vote(this.organizationId, this.motionId, this.voteForm.getRawValue())
       .subscribe({
-        next: () => this.load(),
+        next: () => {
+          this.voted.set(true);
+          this.load();
+        },
         error: (error) => this.error.set(this.errors.from(error)),
       });
   }

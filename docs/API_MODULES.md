@@ -4,9 +4,13 @@ All production application routes are versioned beneath `/api/v1`. OpenAPI at `/
 
 | Module | Purpose | Primary roles | Main routes | Lifecycle / relationships |
 |---|---|---|---|---|
-| Auth | Registration, login, token rotation and logout | Public/current user | `/users`, `/auth` | JWT plus rotating refresh tokens |
+| Auth | Registration, login, rotation and logout | Public/current user | `/users`, `/auth` | JWT and rotating refresh tokens bound to the account session version |
+| Account lifecycle | Password change and recovery, email verification, invitation acceptance | Public link recipient or current user | `/account/recover`, `/account/complete`, `/account/verify`, `/account/password` | Public requests return generic recovery responses. Links expire and can only be redeemed once. |
+| Administration | Platform access, account and organization suspension, membership management | Platform administrator or ORG_ADMIN within one organization | `/platform/accounts`, `/platform/organizations`, `/organizations/{id}/members`, `/organizations/{id}/invitations` | Directories return up to 50 records plus a lookahead for the next page. Platform grants are separate from memberships. |
+| Audit | Scoped activity history | Platform administrator or ORG_ADMIN | `/platform/audit`, `/organizations/{id}/audit` | Page by UTC date range and action. Platform history excludes organization history. |
+| Inbox | Read state and event, deadline and email preferences | Active member | `/organizations/{id}/inbox`, `/inbox/{noticeId}/read`, `/inbox/preferences` | Only the recipient sees updates for the selected organization and eligible roles. |
 | Core | Organizations, users and memberships | ORG_ADMIN, member | `/organizations`, `/users`, `/organizations/{id}/memberships` | Organization is the tenant boundary |
-| Volunteers | Profiles, opportunities, shifts, assignments and hours | VOLUNTEER_COORDINATOR, VOLUNTEER | `/volunteers`, `/volunteer-opportunities`, `/volunteer-reports` | Opportunities may link to events/grants; only approved hours report |
+| Volunteers | Profiles, account linking, opportunities, shifts, assignments and hours | ORG_ADMIN, VOLUNTEER_COORDINATOR, VOLUNTEER | `/volunteers`, `/volunteers/me`, `/volunteer-opportunities`, `/volunteer-reports` | Administrators link profiles to active volunteers. Grant reporting uses approved assignment hours linked through an event. |
 | Grants | Awards, expenses, lifecycle and portfolio reporting | GRANT_MANAGER | `/grants`, `/grant-expenses`, `/grant-reports` | Financial values derive from authoritative expenses |
 | Donations | Donors, gifts, reversals and campaigns | DONATION_MANAGER | `/donors`, `/donations`, `/donation-campaigns`, `/donation-reports` | Campaigns may link to events; gifts are immutable/reversible |
 | Events | Lifecycle, registration, waitlist and attendance | EVENT_COORDINATOR, VOLUNTEER | `/events`, `/event-registrations`, `/event-reports` | Links grants, campaigns and volunteer opportunities |

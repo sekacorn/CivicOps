@@ -43,26 +43,34 @@ public class EventReportingService {
         (to == null ? LocalDate.of(9999, 12, 31) : to.plusDays(1))
             .atStartOfDay(ZoneOffset.UTC)
             .toInstant();
-    List<EventRecord> selected =
-        events.findByOrganizationIdAndStartDateTimeBetween(org, lower, upper);
-    long open =
-        selected.stream().filter(e -> e.getStatus() == EventStatus.REGISTRATION_OPEN).count();
-    long registered =
-        selected.stream()
-            .mapToLong(
-                e ->
-                    registrations.countByEventIdAndStatus(e.getId(), RegistrationStatus.REGISTERED)
-                        + registrations.countByEventIdAndStatus(
-                            e.getId(), RegistrationStatus.ATTENDED))
-            .sum();
-    long waitlisted =
-        selected.stream()
-            .mapToLong(
-                e ->
-                    registrations.countByEventIdAndStatus(e.getId(), RegistrationStatus.WAITLISTED))
-            .sum();
-    long completed = selected.stream().filter(e -> e.getStatus() == EventStatus.COMPLETED).count();
-    return new EventSummaryReportResponse(selected.size(), open, registered, waitlisted, completed);
+    var selected = events.attendanceCounts(org, lower, upper);
+    Instant now = clock.instant();
+    long open = 0, completed = 0, seated = 0, waitlisted = 0;
+    long availableSeats = 0, unlimitedEvents = 0, activeWaitlist = 0;
+    for (var counts : selected) {
+      EventRecord event = counts.getEvent();
+      seated += counts.getSeated();
+      waitlisted += counts.getWaiting();
+      if (event.getStatus() == EventStatus.COMPLETED) completed++;
+      if (event.getStatus() == EventStatus.REGISTRATION_OPEN) open++;
+      // Preserve historical registration counts, but omit terminal events from actionable totals.
+      if (event.getStatus() == EventStatus.COMPLETED || event.getStatus() == EventStatus.CANCELLED)
+        continue;
+      activeWaitlist += counts.getWaiting();
+      if (event.acceptsRegistrations(now)) {
+        if (event.getCapacity() == null) unlimitedEvents++;
+        else availableSeats += Math.max(0, event.getCapacity() - counts.getSeated());
+      }
+    }
+    return new EventSummaryReportResponse(
+        selected.size(),
+        open,
+        seated,
+        waitlisted,
+        completed,
+        availableSeats,
+        unlimitedEvents,
+        activeWaitlist);
   }
 
   @Transactional(readOnly = true)

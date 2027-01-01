@@ -27,6 +27,14 @@ public record VolunteerDetailResponse(
     Instant createdAt,
     Instant updatedAt) {
   public static VolunteerDetailResponse from(Volunteer v) {
+    return from(v, true);
+  }
+
+  public static VolunteerDetailResponse personal(Volunteer v) {
+    return from(v, false);
+  }
+
+  private static VolunteerDetailResponse from(Volunteer v, boolean includeStaffNotes) {
     return new VolunteerDetailResponse(
         v.getId(),
         v.getOrganization().getId(),
@@ -43,7 +51,7 @@ public record VolunteerDetailResponse(
         v.getCountry(),
         v.getEmergencyContactName(),
         v.getEmergencyContactPhone(),
-        v.getNotes(),
+        includeStaffNotes ? v.getNotes() : null,
         v.getStatus(),
         v.getStartDate(),
         v.getSkills(),

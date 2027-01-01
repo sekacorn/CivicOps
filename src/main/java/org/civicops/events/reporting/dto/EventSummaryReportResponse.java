@@ -5,4 +5,7 @@ public record EventSummaryReportResponse(
     long openRegistrationEvents,
     long registeredAttendees,
     long waitlistedAttendees,
-    long completedEvents) {}
+    long completedEvents,
+    long availableSeats,
+    long unlimitedEvents,
+    long activeWaitlist) {}

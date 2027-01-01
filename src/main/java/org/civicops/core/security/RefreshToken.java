@@ -37,10 +37,14 @@ public class RefreshToken {
 
   private UUID replacedByTokenId;
 
+  @Column(nullable = false)
+  private long sessionVersion;
+
   protected RefreshToken() {}
 
   RefreshToken(User user, String tokenHash, Instant expiresAt, Instant createdAt) {
     this.user = user;
+    this.sessionVersion = user.getSessionVersion();
     this.tokenHash = tokenHash;
     this.expiresAt = expiresAt;
     this.createdAt = createdAt;
@@ -63,7 +67,9 @@ public class RefreshToken {
   }
 
   public boolean isUsableAt(Instant now) {
-    return revokedAt == null && expiresAt.isAfter(now);
+    return revokedAt == null
+        && expiresAt.isAfter(now)
+        && sessionVersion == user.getSessionVersion();
   }
 
   void revoke(Instant at, UUID replacementId) {

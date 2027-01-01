@@ -97,9 +97,9 @@ describe("Phase 16.3 Angular integration", () => {
           },
         }),
       ),
-      assignments: vi.fn(() => of(page([]))),
-      documents: vi.fn(() => of(page([]))),
-      reviews: vi.fn(() => of(page([]))),
+      assignments: vi.fn(() => of([])),
+      documents: vi.fn(() => of([])),
+      reviews: vi.fn(() => of([])),
     };
     await TestBed.configureTestingModule({
       imports: [ScholarshipApplicationDetailComponent],
@@ -242,9 +242,9 @@ describe("Phase 16.3 Angular integration", () => {
           attendanceRate: 50,
         }),
       ),
-      agenda: vi.fn(() => of(page([]))),
+      agenda: vi.fn(() => of([])),
       motions: vi.fn(() => of(page([]))),
-      attendance: vi.fn(() => of(page([]))),
+      attendance: vi.fn(() => of([])),
       minutes: vi.fn(() =>
         of({
           id: "minutes",
@@ -272,6 +272,8 @@ describe("Phase 16.3 Angular integration", () => {
     const fixture = TestBed.createComponent(BoardMeetingDetailComponent);
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain("My attendance");
+    expect(api.attendance).not.toHaveBeenCalled();
+    expect(api.minutes).not.toHaveBeenCalled();
     expect(fixture.nativeElement.textContent).not.toContain("Publish");
     expect(fixture.nativeElement.textContent).not.toContain("Add agenda item");
   });

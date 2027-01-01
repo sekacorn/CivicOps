@@ -138,11 +138,17 @@ describe("Phase 16.1 feature screens", () => {
       imports: [EventDetailComponent],
       providers: [
         provideRouter([]),
-        { provide: ActivatedRoute, useValue: route },
+        {
+          provide: ActivatedRoute,
+          useValue: { ...route, paramMap: of(route.snapshot.paramMap) },
+        },
         { provide: EventApiService, useValue: api },
         {
           provide: OrganizationContextService,
-          useValue: { hasAnyRole: vi.fn(() => true) },
+          useValue: {
+            selectedOrganizationId: () => "org",
+            hasAnyRole: vi.fn(() => true),
+          },
         },
       ],
     }).compileComponents();
@@ -229,11 +235,17 @@ describe("Phase 16.1 feature screens", () => {
     await TestBed.configureTestingModule({
       imports: [VolunteersComponent],
       providers: [
-        { provide: ActivatedRoute, useValue: route },
+        {
+          provide: ActivatedRoute,
+          useValue: { paramMap: of(route.snapshot.paramMap) },
+        },
         { provide: VolunteerApiService, useValue: api },
         {
           provide: OrganizationContextService,
-          useValue: { hasAnyRole: vi.fn(() => false) },
+          useValue: {
+            hasAnyRole: vi.fn(() => false),
+            selectedRole: () => "VIEWER",
+          },
         },
       ],
     }).compileComponents();

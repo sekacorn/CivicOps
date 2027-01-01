@@ -71,6 +71,20 @@ public class AssignmentController {
       @PathVariable UUID organizationId,
       @PageableDefault(size = 20, sort = "createdAt") Pageable p) {
     return service.forVolunteer(
-        organizationId, access.requireOwnVolunteer(organizationId).getId(), p);
+        organizationId,
+        access.requireOwnVolunteer(organizationId).getId(),
+        VolunteerPageables.allow(p, java.util.Set.of("createdAt", "status")));
+  }
+
+  @GetMapping("/volunteers/{volunteerId}/assignments")
+  public Page<AssignmentResponse> forVolunteer(
+      @PathVariable UUID organizationId,
+      @PathVariable UUID volunteerId,
+      @PageableDefault(size = 20, sort = "createdAt") Pageable p) {
+    access.requireManage(organizationId);
+    return service.forVolunteer(
+        organizationId,
+        volunteerId,
+        VolunteerPageables.allow(p, java.util.Set.of("createdAt", "status")));
   }
 }

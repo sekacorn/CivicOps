@@ -1,4 +1,5 @@
 import { Routes } from "@angular/router";
+import { adminGuard } from "./features/admin/admin.guard";
 import { LoginComponent } from "./core/auth/login.component";
 import { LandingComponent } from "./features/landing/landing.component";
 import { authGuard } from "./core/guards/auth.guard";
@@ -15,6 +16,7 @@ import { TemplateDetailComponent } from "./features/grant-reporting/template-det
 import { VolunteersComponent } from "./features/volunteers/volunteers.component";
 import { EventDetailComponent } from "./features/events/event-detail.component";
 import { EventFormComponent } from "./features/events/event-form.component";
+import { eventManageGuard } from "./features/events/event-manage.guard";
 import { EventListComponent } from "./features/events/event-list.component";
 import { CampaignDetailComponent } from "./features/donations/campaign-detail.component";
 import { DonationDetailComponent } from "./features/donations/donation-detail.component";
@@ -37,10 +39,61 @@ export const routes: Routes = [
   },
   { path: "login", component: LoginComponent, title: "Sign in · CivicOps" },
   {
+    path: "recover",
+    loadComponent: () =>
+      import("./features/admin/account.component").then(
+        (m) => m.AccountComponent,
+      ),
+    title: "Reset password · CivicOps",
+  },
+  {
+    path: "complete/:purpose",
+    loadComponent: () =>
+      import("./features/admin/account.component").then(
+        (m) => m.AccountComponent,
+      ),
+    title: "Account confirmation · CivicOps",
+  },
+  {
     path: "",
     component: AppShellComponent,
     canActivate: [authGuard],
     children: [
+      {
+        path: "account",
+        loadComponent: () =>
+          import("./features/admin/account.component").then(
+            (m) => m.AccountComponent,
+          ),
+        title: "My account · CivicOps",
+      },
+      {
+        path: "organizations/:organizationId/inbox",
+        canActivate: [organizationGuard],
+        loadComponent: () =>
+          import("./features/inbox/inbox.component").then(
+            (m) => m.InboxComponent,
+          ),
+        title: "Inbox · CivicOps",
+      },
+      {
+        path: "platform",
+        canActivate: [adminGuard],
+        loadComponent: () =>
+          import("./features/admin/administration.component").then(
+            (m) => m.AdministrationComponent,
+          ),
+        title: "Platform administration · CivicOps",
+      },
+      {
+        path: "organizations/:organizationId/members",
+        canActivate: [organizationGuard, adminGuard],
+        loadComponent: () =>
+          import("./features/admin/administration.component").then(
+            (m) => m.AdministrationComponent,
+          ),
+        title: "Member administration · CivicOps",
+      },
       {
         path: "dashboard",
         component: DashboardComponent,
@@ -64,11 +117,13 @@ export const routes: Routes = [
           {
             path: "new",
             component: EventFormComponent,
+            canActivate: [eventManageGuard],
             title: "Create event · CivicOps",
           },
           {
             path: ":eventId/edit",
             component: EventFormComponent,
+            canActivate: [eventManageGuard],
             title: "Edit event · CivicOps",
           },
           {

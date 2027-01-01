@@ -45,7 +45,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
       Jwt jwt = jwtService.decode(token);
       UUID userId = UUID.fromString(jwt.getSubject());
       User user = users.findById(userId).filter(User::isActive).orElse(null);
-      if (user == null) return;
+      Number version = jwt.getClaim("sv");
+      if (user == null || user.getSessionVersion() != (version == null ? 0 : version.longValue()))
+        return;
       CivicOpsPrincipal principal = new CivicOpsPrincipal(userId, user.getEmail());
       var authentication =
           UsernamePasswordAuthenticationToken.authenticated(principal, null, List.of());

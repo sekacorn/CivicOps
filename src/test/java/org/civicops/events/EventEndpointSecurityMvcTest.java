@@ -127,9 +127,42 @@ class EventEndpointSecurityMvcTest {
   }
 
   @Test
+  void memberLookupAndCancellationUseTheAuthorizedIdentity() throws Exception {
+    UUID org = UUID.randomUUID(), event = UUID.randomUUID(), member = UUID.randomUUID();
+    when(access.userId()).thenReturn(member);
+    String path = "/api/v1/organizations/{org}/events/{event}/registrations/me";
+    mvc.perform(get(path, org, event).with(authentication(auth()))).andExpect(status().isOk());
+    verify(access).requireMember(org);
+    verify(registrations).mine(org, event, member);
+    mvc.perform(post(path + "/cancel", org, event).with(authentication(auth())))
+        .andExpect(status().isOk());
+    verify(access).requireSelfService(org);
+    verify(registrations).cancelMine(org, event, member);
+  }
+
+  @Test
+  void rosterReadersCannotSearchByContactOrCancelAnotherRegistration() throws Exception {
+    UUID org = UUID.randomUUID(), event = UUID.randomUUID();
+    doThrow(new AccessDeniedException("read only")).when(access).requireManage(org);
+    mvc.perform(
+            get("/api/v1/organizations/{org}/events/{event}/registrations", org, event)
+                .param("attendeeEmail", "person@example.org")
+                .with(authentication(auth())))
+        .andExpect(status().isForbidden());
+    mvc.perform(
+            post(
+                    "/api/v1/organizations/{org}/event-registrations/{id}/cancel",
+                    org,
+                    UUID.randomUUID())
+                .with(authentication(auth())))
+        .andExpect(status().isForbidden());
+    verifyNoInteractions(registrations);
+  }
+
+  @Test
   void volunteerCannotReadPrivateRegistration() throws Exception {
     UUID org = UUID.randomUUID(), id = UUID.randomUUID();
-    doThrow(new AccessDeniedException("private")).when(access).requireRegistrationRead(org);
+    doThrow(new AccessDeniedException("private")).when(access).requireManage(org);
     mvc.perform(
             get("/api/v1/organizations/{org}/event-registrations/{id}", org, id)
                 .with(authentication(auth())))

@@ -16,6 +16,7 @@ import {
   BoardQuorum,
   BoardResolution,
   BoardSummaryReport,
+  BoardTerm,
   BoardVote,
   BoardVotingReport,
 } from "../../core/models/board.models";
@@ -37,7 +38,8 @@ export class BoardApiService {
       .set("page", filter.page)
       .set("size", 20)
       .set("sort", "lastName,asc");
-    if (filter.status) params = params.set("status", filter.status);
+    if (filter.status)
+      params = params.set("active", filter.status === "ACTIVE");
     return this.http.get<PageResponse<BoardMemberSummary>>(
       `${this.org(org)}/board-members`,
       {
@@ -49,6 +51,23 @@ export class BoardApiService {
   member(org: string, memberId: string) {
     return this.http.get<BoardMemberDetail>(
       `${this.org(org)}/board-members/${memberId}`,
+    );
+  }
+
+  terms(org: string, memberId: string) {
+    return this.http.get<BoardTerm[]>(
+      `${this.org(org)}/board-members/${memberId}/terms`,
+    );
+  }
+
+  addTerm(
+    org: string,
+    memberId: string,
+    value: Pick<BoardTerm, "termStart" | "termEnd">,
+  ) {
+    return this.http.post<BoardTerm>(
+      `${this.org(org)}/board-members/${memberId}/terms`,
+      value,
     );
   }
 
@@ -146,10 +165,10 @@ export class BoardApiService {
     );
   }
 
+  // Meeting attendance and agenda endpoints return complete lists.
   attendance(org: string, meetingId: string) {
-    return this.http.get<PageResponse<BoardAttendance>>(
+    return this.http.get<BoardAttendance[]>(
       `${this.org(org)}/board-meetings/${meetingId}/attendance`,
-      { params: { page: 0, size: 100, sort: "updatedAt,desc" } },
     );
   }
 
@@ -194,9 +213,8 @@ export class BoardApiService {
   }
 
   agenda(org: string, meetingId: string) {
-    return this.http.get<PageResponse<BoardAgendaItem>>(
+    return this.http.get<BoardAgendaItem[]>(
       `${this.org(org)}/board-meetings/${meetingId}/agenda-items`,
-      { params: { page: 0, size: 100, sort: "sortOrder,asc" } },
     );
   }
 

@@ -1,17 +1,39 @@
-import { Component, inject, OnInit, signal } from "@angular/core";
+import { HttpErrorResponse } from "@angular/common/http";
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  inject,
+  OnInit,
+  signal,
+  viewChild,
+} from "@angular/core";
+import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
 import { ActivatedRoute, RouterLink } from "@angular/router";
-import { forkJoin, of } from "rxjs";
+import {
+  catchError,
+  forkJoin,
+  map,
+  Observable,
+  of,
+  Subscription,
+  switchMap,
+  tap,
+  throwError,
+} from "rxjs";
 import { ApiErrorService } from "../../core/http/api-error.service";
 import { ApiError, PageResponse } from "../../core/models/api.models";
 import {
   EventDetail,
   EventReport,
+  RegistrationStatus,
   RegistrationSummary,
 } from "../../core/models/operations.models";
 import { ApiErrorComponent } from "../../shared/components/api-error.component";
 import { OrganizationContextService } from "../../core/organization/organization-context.service";
 import { ConfirmationDialogComponent } from "../../shared/components/confirmation-dialog.component";
+import { PaginationComponent } from "../../shared/components/pagination.component";
 import { StatusBadgeComponent } from "../../shared/components/status-badge.component";
 import { EventApiService } from "./event-api.service";
 import { FormFeedbackDirective } from "../form-feedback.directive";
@@ -24,206 +46,298 @@ import { FormFeedbackDirective } from "../form-feedback.directive";
     RouterLink,
     ApiErrorComponent,
     ConfirmationDialogComponent,
+    PaginationComponent,
     StatusBadgeComponent,
   ],
-  template: `@if (event(); as e) {
-    <header class="page-header">
-      <div>
-        <p class="eyebrow">EVENT</p>
-        <h1>{{ e.name }}</h1>
-        <p>
-          {{ local(e.startDateTime) }} – {{ local(e.endDateTime) }} ·
-          {{ e.location || "Location pending" }}
-        </p>
-      </div>
-      <div class="actions">
-        <cop-status-badge [status]="e.status" />
-        @if (
-          canManage() && e.status !== "COMPLETED" && e.status !== "CANCELLED"
-        ) {
-          <a class="button button--secondary" routerLink="edit">Edit</a>
+  template: `@if (context.selectedOrganizationId() === organizationId()) {
+    <cop-api-error [error]="error()" />
+    @if (error()) {
+      <button
+        class="button button--secondary"
+        [disabled]="busy()"
+        (click)="load()"
+      >
+        Refresh event
+      </button>
+    }
+    <p #feedback role="status" aria-atomic="true" tabindex="-1">
+      {{ result() }}
+    </p>
+    @if (event(); as e) {
+      <header class="page-header">
+        <div>
+          <p class="eyebrow">EVENT</p>
+          <h1>{{ e.name }}</h1>
+          <p>
+            {{ local(e.startDateTime) }} – {{ local(e.endDateTime) }} ·
+            {{ e.location || "Location pending" }}
+          </p>
+        </div>
+        <div class="actions">
+          <cop-status-badge [status]="e.status" />
+          @if (
+            canManage() && e.status !== "COMPLETED" && e.status !== "CANCELLED"
+          ) {
+            <a class="button button--secondary" routerLink="edit">Edit</a>
+          }
+        </div>
+      </header>
+      <section class="metrics" aria-label="Event report">
+        <article>
+          <span>Capacity</span
+          ><strong>{{
+            report()?.capacity === null ? "Unlimited" : report()?.capacity
+          }}</strong>
+        </article>
+        <article>
+          <span>Registered</span
+          ><strong>{{ report()?.registered ?? 0 }}</strong>
+        </article>
+        <article>
+          <span>Waitlisted</span
+          ><strong>{{ report()?.waitlisted ?? 0 }}</strong>
+        </article>
+        <article>
+          <span>Attended</span><strong>{{ report()?.attended ?? 0 }}</strong>
+        </article>
+        <article>
+          <span>Attendance rate</span
+          ><strong>{{ report()?.attendanceRate ?? 0 }}%</strong>
+        </article>
+      </section>
+      <div class="columns">
+        @if (canManage()) {
+          <section class="panel">
+            <h2>Lifecycle</h2>
+            <div class="actions">
+              @for (a of actions(e); track a.endpoint) {
+                <button
+                  class="button"
+                  [disabled]="busy()"
+                  [class.button--danger]="a.terminal"
+                  [class.button--primary]="!a.terminal"
+                  (click)="
+                    a.terminal ? pendingAction.set(a) : transition(a.endpoint)
+                  "
+                >
+                  {{ a.label }}
+                </button>
+              }
+            </div>
+            <h2>Relationships</h2>
+            <p>
+              Grant:
+              @if (e.linkedGrantId) {
+                <a
+                  [routerLink]="[
+                    '/organizations',
+                    organizationId(),
+                    'grants',
+                    e.linkedGrantId,
+                  ]"
+                  >{{ e.linkedGrantName }}</a
+                >
+              } @else {
+                Not linked
+              }
+            </p>
+            <p>
+              Campaign:
+              @if (e.linkedDonationCampaignId) {
+                <a
+                  [routerLink]="[
+                    '/organizations',
+                    organizationId(),
+                    'donations',
+                    'campaigns',
+                    e.linkedDonationCampaignId,
+                  ]"
+                  >{{ e.linkedDonationCampaignName }}</a
+                >
+              } @else {
+                Not linked
+              }
+            </p>
+          </section>
+        }
+        @if (canManage() && canRegister(e)) {
+          <section class="panel">
+            <h2>Register attendee</h2>
+            <form
+              copFormFeedback
+              [formGroup]="registrationForm"
+              (ngSubmit)="register()"
+            >
+              <label>Name<input formControlName="attendeeName" /></label
+              ><label
+                >Email<input
+                  type="email"
+                  formControlName="attendeeEmail" /></label
+              ><label>Phone<input formControlName="attendeePhone" /></label
+              ><button class="button button--primary" [disabled]="busy()">
+                Register
+              </button>
+            </form>
+          </section>
+        } @else if (!canReadRegistrations()) {
+          <section class="panel" aria-labelledby="my-registration">
+            <h2 id="my-registration">My registration</h2>
+            @if (e.status === "CANCELLED") {
+              <p>This event has been cancelled.</p>
+            } @else if (myStatus(); as status) {
+              <p><cop-status-badge [status]="status" /></p>
+              @if (status === "WAITLISTED") {
+                <p>You are on the waiting list. A seat is not yet confirmed.</p>
+              }
+              @if (
+                e.status !== "COMPLETED" &&
+                (status === "REGISTERED" || status === "WAITLISTED")
+              ) {
+                <button
+                  class="button button--danger"
+                  [disabled]="busy()"
+                  (click)="pendingCancel.set('self')"
+                >
+                  Cancel my registration
+                </button>
+              }
+            } @else if (canRegister(e)) {
+              <p>Register using your CivicOps profile.</p>
+              @if (report()?.remainingCapacity === 0 && e.waitlistEnabled) {
+                <p>The event is full. Register to join the waiting list.</p>
+              }
+              <button
+                class="button button--primary"
+                [disabled]="busy()"
+                (click)="selfRegister()"
+              >
+                Register myself
+              </button>
+            } @else {
+              <p>
+                You have no active registration. Registration is unavailable.
+              </p>
+            }
+          </section>
         }
       </div>
-    </header>
-    <cop-api-error [error]="error()" />
-    <section class="metrics" aria-label="Event report">
-      <article>
-        <span>Capacity</span
-        ><strong>{{
-          report()?.capacity === null ? "Unlimited" : report()?.capacity
-        }}</strong>
-      </article>
-      <article>
-        <span>Registered</span><strong>{{ report()?.registered ?? 0 }}</strong>
-      </article>
-      <article>
-        <span>Waitlisted</span><strong>{{ report()?.waitlisted ?? 0 }}</strong>
-      </article>
-      <article>
-        <span>Attended</span><strong>{{ report()?.attended ?? 0 }}</strong>
-      </article>
-      <article>
-        <span>Attendance rate</span
-        ><strong>{{ report()?.attendanceRate ?? 0 }}%</strong>
-      </article>
-    </section>
-    <div class="columns">
-      @if (canManage()) {
-        <section class="panel">
-          <h2>Lifecycle</h2>
-          <div class="actions">
-            @for (a of actions(e); track a.endpoint) {
-              <button
-                class="button"
-                [class.button--danger]="a.terminal"
-                [class.button--primary]="!a.terminal"
-                (click)="
-                  a.terminal ? pendingAction.set(a) : transition(a.endpoint)
-                "
-              >
-                {{ a.label }}
-              </button>
-            }
-          </div>
-          <h2>Relationships</h2>
-          <p>
-            Grant:
-            @if (e.linkedGrantId) {
-              <a
-                [routerLink]="[
-                  '/organizations',
-                  organizationId,
-                  'grants',
-                  e.linkedGrantId,
-                ]"
-                >{{ e.linkedGrantName }}</a
-              >
-            } @else {
-              Not linked
-            }
-          </p>
-          <p>
-            Campaign:
-            @if (e.linkedDonationCampaignId) {
-              <a
-                [routerLink]="[
-                  '/organizations',
-                  organizationId,
-                  'donations',
-                  'campaigns',
-                  e.linkedDonationCampaignId,
-                ]"
-                >{{ e.linkedDonationCampaignName }}</a
-              >
-            } @else {
-              Not linked
-            }
-          </p>
-        </section>
-      }
-      @if (canManage() && e.status === "REGISTRATION_OPEN") {
-        <section class="panel">
-          <h2>Register attendee</h2>
-          <form
-            copFormFeedback
-            [formGroup]="registrationForm"
-            (ngSubmit)="register()"
-          >
-            <label>Name<input formControlName="attendeeName" /></label
-            ><label
-              >Email<input
-                type="email"
-                formControlName="attendeeEmail" /></label
-            ><label>Phone<input formControlName="attendeePhone" /></label
-            ><button class="button button--primary">Register</button>
-          </form>
-          @if (registrationResult()) {
-            <p role="status">
-              Registration status: <strong>{{ registrationResult() }}</strong>
-            </p>
+      @if (canReadRegistrations() && registrations(); as roster) {
+        <section class="panel registrations">
+          <h2>Registrations</h2>
+          @if (roster.content.length === 0) {
+            <p>No registrations yet.</p>
+          } @else {
+            <div
+              class="table-wrap"
+              tabindex="0"
+              role="region"
+              aria-label="Event registrations"
+            >
+              <table aria-label="Event registrations">
+                <thead>
+                  <tr>
+                    <th scope="col">Attendee</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Registered</th>
+                    @if (canManageRoster(e)) {
+                      <th scope="col">Actions</th>
+                    }
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (r of roster.content; track r.id) {
+                    <tr>
+                      <th scope="row">{{ r.attendeeName }}</th>
+                      <td><cop-status-badge [status]="r.status" /></td>
+                      <td>{{ local(r.registrationDate) }}</td>
+                      @if (canManageRoster(e)) {
+                        <td>
+                          <div class="actions">
+                            @if (r.status === "REGISTERED") {
+                              <button
+                                class="button button--secondary"
+                                [disabled]="busy()"
+                                [attr.aria-label]="'Check in ' + r.attendeeName"
+                                (click)="registrationAction(r.id, 'check-in')"
+                              >
+                                Check in
+                              </button>
+                            }
+                            @if (
+                              r.status === "REGISTERED" ||
+                              r.status === "WAITLISTED"
+                            ) {
+                              <button
+                                class="button button--danger"
+                                [disabled]="busy()"
+                                [attr.aria-label]="
+                                  'Cancel registration for ' + r.attendeeName
+                                "
+                                (click)="pendingCancel.set(r)"
+                              >
+                                Cancel
+                              </button>
+                            }
+                            @if (r.status === "ATTENDED") {
+                              <button
+                                class="button button--secondary"
+                                [disabled]="busy()"
+                                [attr.aria-label]="
+                                  'Check out ' + r.attendeeName
+                                "
+                                (click)="registrationAction(r.id, 'check-out')"
+                              >
+                                Check out
+                              </button>
+                            }
+                          </div>
+                        </td>
+                      }
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
           }
-        </section>
-      } @else if (e.status === "REGISTRATION_OPEN") {
-        <section class="panel">
-          <h2>Registration</h2>
-          <p>Register your linked CivicOps user profile for this event.</p>
-          <button class="button button--primary" (click)="selfRegister()">
-            Register myself
-          </button>
+          <cop-pagination
+            [page]="roster.page"
+            [totalPages]="roster.totalPages"
+            [totalElements]="roster.totalElements"
+            [first]="roster.first"
+            [last]="roster.last"
+            (pageChange)="load($event)"
+          />
         </section>
       }
-    </div>
-    @if (canReadRegistrations()) {
-      <section class="panel registrations">
-        <h2>Registrations</h2>
-        <div
-          class="table-wrap"
-          tabindex="0"
-          role="region"
-          aria-label="Event registrations"
-        >
-          <table aria-label="Event registrations">
-            <thead>
-              <tr>
-                <th scope="col">Attendee</th>
-                <th scope="col">Status</th>
-                <th scope="col">Registered</th>
-                <th scope="col">Attendance</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (r of registrations()?.content ?? []; track r.id) {
-                <tr>
-                  <th scope="row">{{ r.attendeeName }}</th>
-                  <td><cop-status-badge [status]="r.status" /></td>
-                  <td>{{ local(r.registrationDate) }}</td>
-                  <td>
-                    <div class="actions">
-                      @if (r.status === "REGISTERED") {
-                        <button
-                          class="button button--secondary"
-                          [attr.aria-label]="'Check in ' + r.attendeeName"
-                          (click)="registrationAction(r.id, 'check-in')"
-                        >
-                          Check in</button
-                        ><button
-                          class="button button--danger"
-                          [attr.aria-label]="
-                            'Cancel registration for ' + r.attendeeName
-                          "
-                          (click)="registrationAction(r.id, 'cancel')"
-                        >
-                          Cancel
-                        </button>
-                      }
-                      @if (r.status === "ATTENDED") {
-                        <button
-                          class="button button--secondary"
-                          [attr.aria-label]="'Check out ' + r.attendeeName"
-                          (click)="registrationAction(r.id, 'check-out')"
-                        >
-                          Check out
-                        </button>
-                      }
-                    </div>
-                  </td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-      </section>
-    }
-    @if (pendingAction(); as action) {
-      <cop-confirmation-dialog
-        title="Confirm event change"
-        [message]="
-          action.label + ' may be final and affects registration availability.'
-        "
-        [confirmLabel]="action.label"
-        (cancelled)="pendingAction.set(null)"
-        (confirmed)="transition(action.endpoint)"
-      />
+      @if (pendingCancel(); as registration) {
+        <cop-confirmation-dialog
+          title="Cancel registration"
+          [message]="
+            registration === 'self'
+              ? 'You will give up your seat or your place on the waiting list.'
+              : 'Remove ' +
+                registration.attendeeName +
+                ' from this event? Any available seat goes to the next person waiting.'
+          "
+          confirmLabel="Confirm cancellation"
+          (cancelled)="pendingCancel.set(null)"
+          (confirmed)="cancel(registration)"
+        />
+      }
+      @if (pendingAction(); as action) {
+        <cop-confirmation-dialog
+          title="Confirm event change"
+          [message]="
+            action.label +
+            ' may be final and affects registration availability.'
+          "
+          [confirmLabel]="action.label"
+          (cancelled)="pendingAction.set(null)"
+          (confirmed)="transition(action.endpoint)"
+        />
+      }
+    } @else if (busy()) {
+      <p role="status">Loading event…</p>
     }
   }`,
   styles: `
@@ -254,7 +368,7 @@ import { FormFeedbackDirective } from "../form-feedback.directive";
     }
     .columns {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 1rem;
     }
     form,
@@ -264,6 +378,16 @@ import { FormFeedbackDirective } from "../form-feedback.directive";
     }
     .registrations {
       margin-top: 1rem;
+    }
+    .panel {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .table-wrap {
+      overflow-wrap: normal;
+    }
+    p[role="status"]:empty {
+      margin: 0;
     }
     @media (max-width: 900px) {
       .metrics {
@@ -285,20 +409,26 @@ export class EventDetailComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly fb = inject(FormBuilder);
   private readonly errors = inject(ApiErrorService);
-  private readonly context = inject(OrganizationContextService);
+  readonly context = inject(OrganizationContextService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly feedback = viewChild<ElementRef<HTMLElement>>("feedback");
+  private currentRequest?: Subscription;
+  readonly busy = signal(false);
   readonly event = signal<EventDetail | null>(null);
   readonly report = signal<EventReport | null>(null);
   readonly registrations = signal<PageResponse<RegistrationSummary> | null>(
     null,
   );
   readonly error = signal<ApiError | null>(null);
-  readonly registrationResult = signal<string | null>(null);
+  readonly result = signal("");
+  readonly myStatus = signal<RegistrationStatus | null>(null);
+  readonly pendingCancel = signal<RegistrationSummary | "self" | null>(null);
   readonly pendingAction = signal<{
     label: string;
     endpoint: string;
     terminal: boolean;
   } | null>(null);
-  organizationId = "";
+  readonly organizationId = signal("");
   eventId = "";
   readonly registrationForm = this.fb.nonNullable.group({
     attendeeName: ["", Validators.required],
@@ -306,26 +436,99 @@ export class EventDetailComponent implements OnInit {
     attendeePhone: [""],
   });
   ngOnInit() {
-    this.organizationId =
-      this.route.snapshot.paramMap.get("organizationId") ?? "";
-    this.eventId = this.route.snapshot.paramMap.get("eventId") ?? "";
-    this.load();
+    this.route.paramMap
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((params) => {
+        this.currentRequest?.unsubscribe();
+        this.busy.set(false);
+        this.clearData();
+        this.registrationForm.reset();
+        this.pendingAction.set(null);
+        this.pendingCancel.set(null);
+        this.organizationId.set(params.get("organizationId") ?? "");
+        this.eventId = params.get("eventId") ?? "";
+        this.load(0);
+      });
   }
-  load() {
-    forkJoin({
-      event: this.api.detail(this.organizationId, this.eventId),
-      report: this.api.report(this.organizationId, this.eventId),
-      registrations: this.canReadRegistrations()
-        ? this.api.registrations(this.organizationId, this.eventId)
+  private clearData() {
+    this.event.set(null);
+    this.report.set(null);
+    this.registrations.set(null);
+    this.myStatus.set(null);
+  }
+  private details(page: number) {
+    const org = this.organizationId();
+    const id = this.eventId;
+    const canReadRoster = this.canReadRegistrations();
+    return forkJoin({
+      event: this.api.detail(org, id),
+      report: this.api.report(org, id),
+      registrations: canReadRoster
+        ? this.api.registrations(org, id, page)
         : of(null),
-    }).subscribe({
-      next: (r) => {
-        this.event.set(r.event);
-        this.report.set(r.report);
-        this.registrations.set(r.registrations);
-      },
-      error: (e) => this.error.set(this.errors.from(e)),
+      mine: canReadRoster
+        ? of(null)
+        : this.api.mine(org, id).pipe(
+            map((entry) => entry.status),
+            catchError((err: unknown) =>
+              err instanceof HttpErrorResponse && err.status === 404
+                ? of(null)
+                : throwError(() => err),
+            ),
+          ),
     });
+  }
+  load(page = this.registrations()?.page ?? 0, change?: Observable<string>) {
+    if (
+      this.busy() ||
+      this.context.selectedOrganizationId() !== this.organizationId()
+    )
+      return;
+    this.busy.set(true);
+    this.result.set("");
+    this.error.set(null);
+    this.currentRequest = (change ?? of(""))
+      .pipe(
+        tap((message) => this.result.set(message)),
+        switchMap(() => this.details(page)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: (r) => {
+          this.busy.set(false);
+          this.event.set(r.event);
+          this.report.set(r.report);
+          this.registrations.set(r.registrations);
+          this.myStatus.set(r.mine);
+          if (change) this.feedback()?.nativeElement.focus();
+        },
+        error: (e) => {
+          this.busy.set(false);
+          const problem = this.errors.from(e);
+          // Never leave stale actions or personal data after a failed refresh or denied access.
+          if (
+            !change ||
+            this.result() ||
+            [401, 403, 404].includes(problem.status)
+          )
+            this.clearData();
+          this.error.set(problem);
+        },
+      });
+  }
+  canRegister(e: EventDetail) {
+    return (
+      e.status === "REGISTRATION_OPEN" &&
+      e.registrationRequired &&
+      (!e.registrationDeadline ||
+        Date.parse(e.registrationDeadline) >= Date.now()) &&
+      (this.report()?.remainingCapacity !== 0 || e.waitlistEnabled)
+    );
+  }
+  canManageRoster(e: EventDetail) {
+    return (
+      this.canManage() && e.status !== "COMPLETED" && e.status !== "CANCELLED"
+    );
   }
   canManage() {
     return this.context.hasAnyRole("ORG_ADMIN", "EVENT_COORDINATOR");
@@ -373,45 +576,79 @@ export class EventDetailComponent implements OnInit {
   }
   transition(endpoint: string) {
     this.pendingAction.set(null);
-    this.api.transition(this.organizationId, this.eventId, endpoint).subscribe({
-      next: () => this.load(),
-      error: (e) => this.error.set(this.errors.from(e)),
-    });
+    this.load(
+      undefined,
+      this.api
+        .transition(this.organizationId(), this.eventId, endpoint)
+        .pipe(
+          map(
+            (event) =>
+              "Event status changed to " +
+              event.status.replaceAll("_", " ").toLowerCase() +
+              ".",
+          ),
+        ),
+    );
   }
   register() {
     if (this.registrationForm.invalid) return;
     const v = this.registrationForm.getRawValue();
-    this.api
-      .register(this.organizationId, this.eventId, {
-        ...v,
-        attendeePhone: v.attendeePhone || null,
-      })
-      .subscribe({
-        next: (r) => {
-          this.registrationResult.set(r.status);
-          this.registrationForm.reset();
-          this.load();
-        },
-        error: (e) => this.error.set(this.errors.from(e)),
-      });
+    this.load(
+      undefined,
+      this.api
+        .register(this.organizationId(), this.eventId, {
+          ...v,
+          attendeePhone: v.attendeePhone || null,
+        })
+        .pipe(
+          tap(() => this.registrationForm.reset()),
+          map((r) => "Attendee " + r.status.toLowerCase() + "."),
+        ),
+    );
   }
   selfRegister() {
-    this.api
-      .selfRegister(this.organizationId, this.eventId, {
-        attendeeName: null,
-        attendeeEmail: null,
-        attendeePhone: null,
-      })
-      .subscribe({
-        next: (r) => this.registrationResult.set(r.status),
-        error: (e) => this.error.set(this.errors.from(e)),
-      });
+    this.load(
+      undefined,
+      this.api
+        .selfRegister(this.organizationId(), this.eventId, {
+          attendeeName: null,
+          attendeeEmail: null,
+          attendeePhone: null,
+        })
+        .pipe(
+          map((r) =>
+            r.status === "WAITLISTED"
+              ? "You are waitlisted."
+              : "You are registered.",
+          ),
+        ),
+    );
+  }
+  cancel(registration: RegistrationSummary | "self") {
+    this.pendingCancel.set(null);
+    if (registration === "self") {
+      this.load(
+        undefined,
+        this.api
+          .cancelMine(this.organizationId(), this.eventId)
+          .pipe(map(() => "Your registration was cancelled.")),
+      );
+    } else {
+      this.registrationAction(registration.id, "cancel");
+    }
   }
   registrationAction(id: string, action: "cancel" | "check-in" | "check-out") {
-    this.api.registrationAction(this.organizationId, id, action).subscribe({
-      next: () => this.load(),
-      error: (e) => this.error.set(this.errors.from(e)),
-    });
+    const message = {
+      cancel: "Registration cancelled.",
+      "check-in": "Attendee checked in.",
+      "check-out": "Attendee checked out.",
+    };
+    this.load(
+      undefined,
+      this.api
+        .registrationAction(this.organizationId(), id, action)
+        .pipe(map(() => message[action])),
+    );
   }
   local(v: string) {
     return new Intl.DateTimeFormat(undefined, {

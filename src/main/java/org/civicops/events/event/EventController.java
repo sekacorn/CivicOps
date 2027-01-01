@@ -129,7 +129,7 @@ public class EventController {
   @GetMapping("/{eventId}/registrations/me")
   public RegistrationDetailResponse mine(
       @PathVariable UUID organizationId, @PathVariable UUID eventId) {
-    access.requireSelfService(organizationId);
+    access.requireMember(organizationId);
     return registrations.mine(organizationId, eventId, access.userId());
   }
 
@@ -137,8 +137,7 @@ public class EventController {
   public RegistrationDetailResponse cancelMine(
       @PathVariable UUID organizationId, @PathVariable UUID eventId) {
     access.requireSelfService(organizationId);
-    RegistrationDetailResponse r = registrations.mine(organizationId, eventId, access.userId());
-    return registrations.cancel(organizationId, r.id());
+    return registrations.cancelMine(organizationId, eventId, access.userId());
   }
 
   @GetMapping("/{eventId}/registrations")
@@ -151,6 +150,7 @@ public class EventController {
       @RequestParam(required = false) Instant to,
       @PageableDefault(size = 20, sort = "registrationDate") Pageable p) {
     access.requireRegistrationRead(organizationId);
+    if (attendeeEmail != null) access.requireManage(organizationId);
     return registrations.list(
         organizationId,
         eventId,

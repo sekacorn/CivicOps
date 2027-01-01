@@ -41,17 +41,12 @@ public class EventAccessService {
     access.requireAnyRole(userId(), org, Role.EVENT_COORDINATOR, Role.PROGRAM_MANAGER);
   }
 
-  public void requireSelfService(UUID org) {
+  public void requireMember(UUID org) {
     access.requireMembership(userId(), org);
   }
 
-  public void requireOwnOrManage(UUID org, UUID registrationUser) {
-    try {
-      access.requireAnyRole(userId(), org, Role.EVENT_COORDINATOR);
-      return;
-    } catch (AccessDeniedException ignored) {
-    }
-    if (!userId().equals(registrationUser))
-      throw new AccessDeniedException("Registration self-service is limited to the current user");
+  public void requireSelfService(UUID org) {
+    if (access.requireMembership(userId(), org).getRole() == Role.PROGRAM_MANAGER)
+      throw new AccessDeniedException("Program managers have read-only event access");
   }
 }

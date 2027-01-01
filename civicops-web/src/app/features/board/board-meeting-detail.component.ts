@@ -1,7 +1,7 @@
 import { Component, inject, OnInit, signal } from "@angular/core";
 import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
 import { ActivatedRoute, RouterLink } from "@angular/router";
-import { forkJoin } from "rxjs";
+import { catchError, forkJoin, of, throwError } from "rxjs";
 import { ApiErrorService } from "../../core/http/api-error.service";
 import { ApiError, PageResponse } from "../../core/models/api.models";
 import {
@@ -9,12 +9,14 @@ import {
   BoardAgendaItem,
   BoardAttendance,
   BoardMeeting,
+  BoardMemberSummary,
   BoardMinutes,
   BoardMotion,
   BoardQuorum,
 } from "../../core/models/board.models";
 import { OrganizationContextService } from "../../core/organization/organization-context.service";
 import { ApiErrorComponent } from "../../shared/components/api-error.component";
+import { PaginationComponent } from "../../shared/components/pagination.component";
 import { StatusBadgeComponent } from "../../shared/components/status-badge.component";
 import { BoardApiService } from "./board-api.service";
 import { FormFeedbackDirective } from "../form-feedback.directive";
@@ -26,10 +28,11 @@ import { FormFeedbackDirective } from "../form-feedback.directive";
     ReactiveFormsModule,
     RouterLink,
     ApiErrorComponent,
+    PaginationComponent,
     StatusBadgeComponent,
   ],
   template: `
-    <a class="back-link" [routerLink]="['..', '..']">Back to board</a>
+    <a class="back-link" routerLink="../..">Back to board</a>
     <cop-api-error [error]="error()" />
     @if (meeting(); as meeting) {
       <header class="page-header">
@@ -86,14 +89,30 @@ import { FormFeedbackDirective } from "../form-feedback.directive";
           </button>
         </div>
       }
-      @if (canBoardMember()) {
+      @if (
+        (canBoardMember() || canManage()) &&
+        (meeting.status === "PUBLISHED" || meeting.status === "IN_PROGRESS")
+      ) {
         <form
           copFormFeedback
           class="panel compact-form"
-          [formGroup]="selfAttendanceForm"
-          (ngSubmit)="saveSelfAttendance()"
+          [formGroup]="attendanceForm"
+          (ngSubmit)="saveAttendance()"
         >
-          <h2>My attendance</h2>
+          <h2>{{ canManage() ? "Record attendance" : "My attendance" }}</h2>
+          @if (canManage()) {
+            <label
+              >Board member
+              <select formControlName="boardMemberId" required>
+                <option value="">Select member</option>
+                @for (member of members()?.content ?? []; track member.id) {
+                  <option [value]="member.id">
+                    {{ member.firstName }} {{ member.lastName }}
+                  </option>
+                }
+              </select>
+            </label>
+          }
           <label
             >Status<select formControlName="attendanceStatus">
               @for (status of attendanceStatuses; track status) {
@@ -102,7 +121,25 @@ import { FormFeedbackDirective } from "../form-feedback.directive";
             </select></label
           >
           <label>Notes<input formControlName="notes" /></label>
-          <button class="button button--primary">Save</button>
+          <button
+            class="button button--primary"
+            [disabled]="attendanceForm.invalid"
+          >
+            Save
+          </button>
+          @if (members(); as records) {
+            @if (records.totalPages > 1) {
+              <cop-pagination
+                class="wide"
+                [page]="records.page"
+                [totalPages]="records.totalPages"
+                [totalElements]="records.totalElements"
+                [first]="records.first"
+                [last]="records.last"
+                (pageChange)="loadMembers($event)"
+              />
+            }
+          }
         </form>
       }
       @if (canManage()) {
@@ -155,7 +192,7 @@ import { FormFeedbackDirective } from "../form-feedback.directive";
         <article class="panel">
           <h2>Agenda</h2>
           <div class="stack-list">
-            @for (item of agenda()?.content ?? []; track item.id) {
+            @for (item of agenda(); track item.id) {
               <span
                 >{{ item.sequenceNumber }}. {{ item.title }} ·
                 {{ item.status }}</span
@@ -167,24 +204,38 @@ import { FormFeedbackDirective } from "../form-feedback.directive";
           <h2>Motions</h2>
           <div class="stack-list">
             @for (motion of motions()?.content ?? []; track motion.id) {
-              <a [routerLink]="['..', '..', 'motions', motion.id]">
+              <a [routerLink]="['../../motions', motion.id]">
                 {{ motion.motionText }}
                 <cop-status-badge [status]="motion.status" />
               </a>
             }
           </div>
         </article>
-        <article class="panel">
-          <h2>Attendance</h2>
-          <div class="stack-list">
-            @for (record of attendance()?.content ?? []; track record.id) {
-              <span
-                >{{ record.memberName }} · {{ record.attendanceStatus }}</span
-              >
-            }
-          </div>
-        </article>
+        @if (canManage()) {
+          <article class="panel">
+            <h2>Attendance</h2>
+            <div class="stack-list">
+              @for (record of attendance(); track record.id) {
+                <span
+                  >{{ record.memberName }} · {{ record.attendanceStatus }}</span
+                >
+              }
+            </div>
+          </article>
+        }
       </section>
+      @if (canBoardMember()) {
+        <section class="panel minutes">
+          <h2>Minutes</h2>
+          <button class="button button--secondary" (click)="readMinutes()">
+            View approved minutes
+          </button>
+          <p role="status">{{ minutesMessage() }}</p>
+          @if (minutes()?.status === "APPROVED") {
+            <p class="approved-minutes">{{ minutes()?.content }}</p>
+          }
+        </section>
+      }
       @if (canManage()) {
         <form
           copFormFeedback
@@ -193,13 +244,17 @@ import { FormFeedbackDirective } from "../form-feedback.directive";
           (ngSubmit)="saveMinutes()"
         >
           <h2 id="minutes-title">Minutes</h2>
+          <p role="status">{{ minutes()?.status || "No minutes saved yet" }}</p>
           <textarea
             aria-labelledby="minutes-title"
             formControlName="content"
+            [readOnly]="minutes() !== null && minutes()?.status !== 'DRAFT'"
           ></textarea>
           <div class="actions">
-            <button class="button button--primary">Save minutes</button>
-            @if (minutes(); as minutes) {
+            @if (!minutes() || minutes()?.status === "DRAFT") {
+              <button class="button button--primary">Save minutes</button>
+            }
+            @if (minutes()?.status === "DRAFT") {
               <button
                 type="button"
                 class="button button--secondary"
@@ -207,6 +262,8 @@ import { FormFeedbackDirective } from "../form-feedback.directive";
               >
                 Submit
               </button>
+            }
+            @if (minutes()?.status === "SUBMITTED") {
               <button
                 type="button"
                 class="button button--secondary"
@@ -273,6 +330,10 @@ import { FormFeedbackDirective } from "../form-feedback.directive";
     .minutes textarea {
       min-height: 12rem;
     }
+    .approved-minutes {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
     span {
       color: var(--ink-muted);
     }
@@ -308,10 +369,12 @@ export class BoardMeetingDetailComponent implements OnInit {
   private readonly context = inject(OrganizationContextService);
   readonly meeting = signal<BoardMeeting | null>(null);
   readonly quorum = signal<BoardQuorum | null>(null);
-  readonly agenda = signal<PageResponse<BoardAgendaItem> | null>(null);
+  readonly agenda = signal<BoardAgendaItem[]>([]);
   readonly motions = signal<PageResponse<BoardMotion> | null>(null);
-  readonly attendance = signal<PageResponse<BoardAttendance> | null>(null);
+  readonly attendance = signal<BoardAttendance[]>([]);
+  readonly members = signal<PageResponse<BoardMemberSummary> | null>(null);
   readonly minutes = signal<BoardMinutes | null>(null);
+  readonly minutesMessage = signal("");
   readonly error = signal<ApiError | null>(null);
   organizationId = "";
   meetingId = "";
@@ -321,7 +384,8 @@ export class BoardMeetingDetailComponent implements OnInit {
     "ABSENT",
     "EXCUSED",
   ];
-  readonly selfAttendanceForm = this.fb.nonNullable.group({
+  readonly attendanceForm = this.fb.nonNullable.group({
+    boardMemberId: [""],
     attendanceStatus: ["PRESENT" as AttendanceStatus],
     notes: [""],
   });
@@ -344,6 +408,7 @@ export class BoardMeetingDetailComponent implements OnInit {
     this.organizationId =
       this.route.snapshot.paramMap.get("organizationId") ?? "";
     this.meetingId = this.route.snapshot.paramMap.get("meetingId") ?? "";
+    if (this.canManage()) this.loadMembers();
     this.load();
   }
 
@@ -361,8 +426,17 @@ export class BoardMeetingDetailComponent implements OnInit {
       quorum: this.api.quorum(this.organizationId, this.meetingId),
       agenda: this.api.agenda(this.organizationId, this.meetingId),
       motions: this.api.motions(this.organizationId, this.meetingId),
-      attendance: this.api.attendance(this.organizationId, this.meetingId),
-      minutes: this.api.minutes(this.organizationId, this.meetingId),
+      attendance: this.canManage()
+        ? this.api.attendance(this.organizationId, this.meetingId)
+        : of([]),
+      minutes: this.canManage()
+        ? this.api.minutes(this.organizationId, this.meetingId).pipe(
+            // A new meeting has no minutes until the first draft is saved.
+            catchError((error) =>
+              error.status === 404 ? of(null) : throwError(() => error),
+            ),
+          )
+        : of(null),
     }).subscribe({
       next: (result) => {
         this.meeting.set(result.meeting);
@@ -371,7 +445,7 @@ export class BoardMeetingDetailComponent implements OnInit {
         this.motions.set(result.motions);
         this.attendance.set(result.attendance);
         this.minutes.set(result.minutes);
-        this.minutesForm.patchValue({ content: result.minutes.content });
+        this.minutesForm.patchValue({ content: result.minutes?.content ?? "" });
       },
       error: (error) => this.error.set(this.errors.from(error)),
     });
@@ -389,17 +463,58 @@ export class BoardMeetingDetailComponent implements OnInit {
       });
   }
 
-  saveSelfAttendance(): void {
-    const value = this.selfAttendanceForm.getRawValue();
+  loadMembers(page = 0): void {
+    this.attendanceForm.controls.boardMemberId.reset();
     this.api
-      .selfAttendance(this.organizationId, this.meetingId, {
-        ...value,
-        notes: value.notes || null,
-      })
+      .members(this.organizationId, { status: "ACTIVE", page })
       .subscribe({
-        next: () => this.load(),
+        next: (members) => this.members.set(members),
         error: (error) => this.error.set(this.errors.from(error)),
       });
+  }
+
+  saveAttendance(): void {
+    if (this.attendanceForm.invalid) return;
+    const { boardMemberId, attendanceStatus, notes } =
+      this.attendanceForm.getRawValue();
+    const value = { attendanceStatus, notes: notes || null };
+    const request = this.canManage()
+      ? this.api.recordAttendance(this.organizationId, this.meetingId, {
+          ...value,
+          boardMemberId,
+        })
+      : this.api.selfAttendance(this.organizationId, this.meetingId, value);
+    this.error.set(null);
+    request.subscribe({
+      next: (record) => {
+        if (this.canManage()) {
+          this.attendance.update((records) => [...records, record]);
+          this.attendanceForm.reset();
+        }
+        this.api.quorum(this.organizationId, this.meetingId).subscribe({
+          next: (quorum) => this.quorum.set(quorum),
+          error: (error) => this.error.set(this.errors.from(error)),
+        });
+      },
+      error: (error) => this.error.set(this.errors.from(error)),
+    });
+  }
+
+  readMinutes(): void {
+    this.minutesMessage.set("");
+    this.api.minutes(this.organizationId, this.meetingId).subscribe({
+      next: (minutes) => {
+        this.minutes.set(minutes);
+        this.minutesMessage.set("Approved minutes loaded.");
+      },
+      error: (error) => {
+        if (error.status === 403 || error.status === 404) {
+          this.minutesMessage.set("No approved minutes are available.");
+        } else {
+          this.error.set(this.errors.from(error));
+        }
+      },
+    });
   }
 
   createAgendaItem(): void {

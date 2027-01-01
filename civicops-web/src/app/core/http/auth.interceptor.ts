@@ -23,7 +23,10 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
   const tokens = inject(TokenStorageService);
   const auth = inject(AuthService);
   const civicOpsRequest = request.url.startsWith(baseUrl);
-  const authEndpoint = /\/auth\/(login|refresh|logout)$/.test(request.url);
+  const authEndpoint =
+    /\/(auth\/(login|refresh|logout)|account\/(complete|recover))$/.test(
+      request.url,
+    );
 
   if (!civicOpsRequest || authEndpoint) {
     return next(request);

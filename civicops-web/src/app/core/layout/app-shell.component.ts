@@ -59,8 +59,7 @@ interface NavigationItem {
         </label>
         <div class="user-menu">
           <div>
-            <strong>{{ displayName() }}</strong
-            ><span>{{
+            <strong>{{ displayName() }}</strong><span>{{
               organizations.selectedRole()?.replaceAll("_", " ")
             }}</span>
           </div>
@@ -79,6 +78,31 @@ interface NavigationItem {
             [routerLinkActiveOptions]="{ exact: true }"
             >Dashboard</a
           >
+          <a
+            routerLink="/account"
+            ariaCurrentWhenActive="page"
+            routerLinkActive="active"
+            (click)="menuOpen.set(false)"
+            >My account</a
+          >
+          @if (auth.currentUser()?.systemAdmin) {
+            <a
+              routerLink="/platform"
+              ariaCurrentWhenActive="page"
+              routerLinkActive="active"
+              (click)="menuOpen.set(false)"
+              >Platform administration</a
+            >
+          }
+          @if (organizations.selectedOrganizationId(); as id) {
+            <a
+              [routerLink]="['/organizations', id, 'inbox']"
+              ariaCurrentWhenActive="page"
+              routerLinkActive="active"
+              (click)="menuOpen.set(false)"
+              >Inbox</a
+            >
+          }
           @for (item of navigation(); track item.label) {
             @if (item.route; as route) {
               <a
@@ -304,6 +328,11 @@ export class AppShellComponent {
     if (!role || !organizationId) return [];
     const items: NavigationItem[] = [
       {
+        label: "Members & audit",
+        roles: ["ORG_ADMIN"],
+        route: `/organizations/${organizationId}/members`,
+      },
+      {
         label: "Grants",
         roles: ["GRANT_MANAGER", "PROGRAM_MANAGER", "VIEWER"],
         route: `/organizations/${organizationId}/grants`,
@@ -315,7 +344,12 @@ export class AppShellComponent {
       },
       {
         label: "Volunteers",
-        roles: ["VOLUNTEER_COORDINATOR", "PROGRAM_MANAGER", "VIEWER"],
+        roles: [
+          "VOLUNTEER_COORDINATOR",
+          "PROGRAM_MANAGER",
+          "VIEWER",
+          "VOLUNTEER",
+        ],
         route: `/organizations/${organizationId}/volunteers`,
       },
       {

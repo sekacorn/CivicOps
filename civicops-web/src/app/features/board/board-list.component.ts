@@ -1,7 +1,7 @@
 import { Component, inject, OnInit, signal } from "@angular/core";
 import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
 import { ActivatedRoute, RouterLink } from "@angular/router";
-import { forkJoin } from "rxjs";
+import { forkJoin, of } from "rxjs";
 import { ApiErrorService } from "../../core/http/api-error.service";
 import { ApiError, PageResponse } from "../../core/models/api.models";
 import {
@@ -208,10 +208,17 @@ import { FormFeedbackDirective } from "../form-feedback.directive";
         <h2>Members</h2>
         <div class="stack-list">
           @for (member of members()?.content ?? []; track member.id) {
-            <a [routerLink]="['members', member.id]"
-              >{{ member.firstName }} {{ member.lastName }} ·
-              {{ member.title || "Member" }}</a
-            >
+            @if (canManage()) {
+              <a [routerLink]="['members', member.id]"
+                >{{ member.firstName }} {{ member.lastName }} ·
+                {{ member.title || "Member" }}</a
+              >
+            } @else {
+              <span
+                >{{ member.firstName }} {{ member.lastName }} ·
+                {{ member.title || "Member" }}</span
+              >
+            }
           }
         </div>
       </article>
@@ -226,16 +233,16 @@ import { FormFeedbackDirective } from "../form-feedback.directive";
           }
         </div>
       </article>
-      <article class="panel">
-        <h2>Voting</h2>
-        @if (voting(); as voteReport) {
+      @if (voting(); as voteReport) {
+        <article class="panel">
+          <h2>Voting</h2>
           <p>
             {{ voteReport.motionsPassed }} passed ·
             {{ voteReport.motionsFailed }} failed ·
             {{ voteReport.participationRate }}% participation
           </p>
-        }
-      </article>
+        </article>
+      }
     </section>
   `,
   styles: `
@@ -389,8 +396,12 @@ export class BoardListComponent implements OnInit {
     forkJoin({
       members: this.api.members(this.organizationId, { status: "", page: 0 }),
       committees: this.api.committees(this.organizationId),
-      summary: this.api.summaryReport(this.organizationId),
-      voting: this.api.votingReport(this.organizationId),
+      summary: this.canManage()
+        ? this.api.summaryReport(this.organizationId)
+        : of(null),
+      voting: this.canManage()
+        ? this.api.votingReport(this.organizationId)
+        : of(null),
     }).subscribe({
       next: (result) => {
         this.members.set(result.members);

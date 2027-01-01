@@ -41,7 +41,8 @@ class OrganizationMembershipServiceTest {
             memberships,
             organizations,
             users,
-            Clock.fixed(Instant.parse("2026-08-29T12:00:00Z"), ZoneOffset.UTC));
+            Clock.fixed(Instant.parse("2026-08-29T12:00:00Z"), ZoneOffset.UTC),
+            mock(org.civicops.core.audit.AuditLog.class));
   }
 
   @Test

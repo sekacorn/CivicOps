@@ -8,7 +8,9 @@ import org.civicops.volunteers.hours.*;
 public record HourEntryResponse(
     UUID id,
     UUID volunteerId,
+    String volunteerName,
     UUID assignmentId,
+    String shiftTitle,
     LocalDate serviceDate,
     BigDecimal hours,
     String description,
@@ -20,7 +22,9 @@ public record HourEntryResponse(
     return new HourEntryResponse(
         h.getId(),
         h.getVolunteer().getId(),
+        h.getVolunteer().getFirstName() + " " + h.getVolunteer().getLastName(),
         h.getAssignment() == null ? null : h.getAssignment().getId(),
+        h.getAssignment() == null ? null : h.getAssignment().getShift().getTitle(),
         h.getServiceDate(),
         h.getHours(),
         h.getDescription(),

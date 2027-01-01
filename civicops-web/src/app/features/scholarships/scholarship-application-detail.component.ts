@@ -3,7 +3,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
 import { ActivatedRoute, RouterLink } from "@angular/router";
 import { forkJoin } from "rxjs";
 import { ApiErrorService } from "../../core/http/api-error.service";
-import { ApiError, PageResponse } from "../../core/models/api.models";
+import { ApiError } from "../../core/models/api.models";
 import {
   ReviewAssignment,
   ScholarshipApplicationDetail,
@@ -177,10 +177,7 @@ import { FormFeedbackDirective } from "../form-feedback.directive";
         <article class="panel">
           <h2>Reviewers</h2>
           <div class="stack-list">
-            @for (
-              assignment of assignments()?.content ?? [];
-              track assignment.id
-            ) {
+            @for (assignment of assignments(); track assignment.id) {
               <span
                 >{{ assignment.reviewerName }}
                 <cop-status-badge [status]="assignment.status"
@@ -192,7 +189,7 @@ import { FormFeedbackDirective } from "../form-feedback.directive";
           <article class="panel">
             <h2>Documents</h2>
             <div class="stack-list">
-              @for (document of documents()?.content ?? []; track document.id) {
+              @for (document of documents(); track document.id) {
                 <button
                   type="button"
                   class="inline-row"
@@ -207,7 +204,7 @@ import { FormFeedbackDirective } from "../form-feedback.directive";
           <article class="panel">
             <h2>Reviews</h2>
             <div class="stack-list">
-              @for (review of reviews()?.content ?? []; track review.id) {
+              @for (review of reviews(); track review.id) {
                 <span>{{ review.score }} · {{ review.recommendation }}</span>
               }
             </div>
@@ -283,9 +280,9 @@ export class ScholarshipApplicationDetailComponent implements OnInit {
   private readonly errors = inject(ApiErrorService);
   private readonly context = inject(OrganizationContextService);
   readonly application = signal<ScholarshipApplicationDetail | null>(null);
-  readonly assignments = signal<PageResponse<ReviewAssignment> | null>(null);
-  readonly documents = signal<PageResponse<ScholarshipDocument> | null>(null);
-  readonly reviews = signal<PageResponse<ScholarshipReview> | null>(null);
+  readonly assignments = signal<ReviewAssignment[]>([]);
+  readonly documents = signal<ScholarshipDocument[]>([]);
+  readonly reviews = signal<ScholarshipReview[]>([]);
   readonly error = signal<ApiError | null>(null);
   organizationId = "";
   applicationId = "";

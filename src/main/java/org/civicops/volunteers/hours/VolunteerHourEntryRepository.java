@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.*;
 import org.springframework.data.domain.*;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.*;
 import org.springframework.data.repository.query.Param;
 
@@ -11,11 +12,18 @@ public interface VolunteerHourEntryRepository
     extends JpaRepository<VolunteerHourEntry, UUID>, JpaSpecificationExecutor<VolunteerHourEntry> {
   Optional<VolunteerHourEntry> findByIdAndOrganizationId(UUID id, UUID orgId);
 
+  long countByOrganizationIdAndStatus(UUID orgId, HourEntryStatus status);
+
   Page<VolunteerHourEntry> findByOrganizationId(UUID orgId, Pageable pageable);
 
   Page<VolunteerHourEntry> findByOrganizationIdAndStatus(
       UUID orgId, HourEntryStatus status, Pageable pageable);
 
+  @Override
+  @EntityGraph(attributePaths = {"volunteer", "assignment.shift"})
+  Page<VolunteerHourEntry> findAll(Specification<VolunteerHourEntry> spec, Pageable pageable);
+
+  @EntityGraph(attributePaths = {"volunteer", "assignment.shift"})
   Page<VolunteerHourEntry> findByOrganizationIdAndVolunteerId(
       UUID orgId, UUID volunteerId, Pageable pageable);
 

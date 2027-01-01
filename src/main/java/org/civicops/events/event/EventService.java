@@ -5,10 +5,14 @@ import java.util.*;
 import org.civicops.core.organization.OrganizationService;
 import org.civicops.core.user.UserService;
 import org.civicops.donations.campaign.*;
+import org.civicops.events.EventCancelled;
+import org.civicops.events.WaitlistPromoted;
 import org.civicops.events.event.dto.*;
+import org.civicops.events.registration.EventRegistration;
 import org.civicops.events.registration.EventRegistrationRepository;
 import org.civicops.grants.grant.*;
 import org.civicops.shared.exception.*;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.*;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
@@ -23,6 +27,7 @@ public class EventService {
   private final GrantRepository grants;
   private final DonationCampaignRepository campaigns;
   private final Clock clock;
+  private final ApplicationEventPublisher publisher;
 
   public EventService(
       EventRecordRepository e,
@@ -31,7 +36,8 @@ public class EventService {
       UserService u,
       GrantRepository g,
       DonationCampaignRepository c,
-      Clock clock) {
+      Clock clock,
+      ApplicationEventPublisher publisher) {
     events = e;
     registrations = r;
     organizations = o;
@@ -39,6 +45,7 @@ public class EventService {
     grants = g;
     campaigns = c;
     this.clock = clock;
+    this.publisher = publisher;
   }
 
   @Transactional
@@ -101,7 +108,7 @@ public class EventService {
 
   @Transactional
   public EventDetailResponse update(UUID org, UUID id, UpdateEventRequest r) {
-    EventRecord e = require(org, id);
+    EventRecord e = requireLocked(org, id);
     Instant start = r.startDateTime() == null ? e.getStartDateTime() : r.startDateTime(),
         end = r.endDateTime() == null ? e.getEndDateTime() : r.endDateTime(),
         deadline =
@@ -110,10 +117,6 @@ public class EventService {
                 : r.registrationDeadline();
     Integer capacity = r.capacity() == null ? e.getCapacity() : r.capacity();
     validate(start, end, capacity, deadline);
-    if (r.capacity() != null && registrations.countSeated(id) > r.capacity())
-      throw new BusinessRuleException(
-          "CAPACITY_BELOW_ACTIVE_REGISTRATIONS",
-          "Capacity cannot be lower than active registered attendees");
     e.update(
         clean(r.name()),
         clean(r.description()),
@@ -129,21 +132,49 @@ public class EventService {
         r.linkedDonationCampaignId() == null
             ? e.getLinkedDonationCampaign()
             : campaign(org, r.linkedDonationCampaignId()));
+    if (r.capacity() != null) fillAvailableSeats(e);
     return EventDetailResponse.from(e);
   }
 
   @Transactional
   public EventDetailResponse transition(UUID org, UUID id, EventStatus target) {
-    EventRecord e = require(org, id);
+    EventRecord e = requireLocked(org, id);
     e.transition(target);
+    if (target == EventStatus.CANCELLED) publisher.publishEvent(new EventCancelled(org, id));
     return EventDetailResponse.from(e);
   }
 
-  @Transactional(readOnly = true)
+  @Transactional
   public EventRecord requireLocked(UUID org, UUID id) {
     return events
         .findLockedByIdAndOrganizationId(id, org)
         .orElseThrow(() -> new ResourceNotFoundException("Event", id));
+  }
+
+  /**
+   * Caller holds the event lock. Give existing attendees priority, then report space for a signup.
+   */
+  public boolean fillAvailableSeats(EventRecord event) {
+    if (event.getCapacity() == null) return true;
+    long available = event.getCapacity() - registrations.countSeated(event.getId());
+    if (available < 0)
+      throw new BusinessRuleException(
+          "CAPACITY_BELOW_ACTIVE_REGISTRATIONS",
+          "Capacity cannot be lower than active registered attendees");
+    if (available == 0) return false;
+    for (EventRegistration registration :
+        registrations.waitlisted(event.getId(), PageRequest.of(0, (int) available))) {
+      registration.promote();
+      var user = registration.getRegisteredUser();
+      publisher.publishEvent(
+          new WaitlistPromoted(
+              event.getOrganization().getId(),
+              event.getId(),
+              registration.getId(),
+              user == null ? null : user.getId()));
+      available--;
+    }
+    return available > 0;
   }
 
   private Grant grant(UUID org, UUID id) {

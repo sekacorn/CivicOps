@@ -58,6 +58,8 @@ public class CoreSecurityConfiguration {
                         "/api/v1/auth/login",
                         "/api/v1/auth/refresh",
                         "/api/v1/auth/logout",
+                        "/api/v1/account/recover",
+                        "/api/v1/account/complete",
                         "/api/v1/users")
                     .permitAll()
                     .anyRequest()

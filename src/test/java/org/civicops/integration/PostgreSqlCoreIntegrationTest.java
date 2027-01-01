@@ -9,6 +9,10 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.*;
+import org.civicops.core.admin.Administration;
+import org.civicops.core.audit.AuditLog;
+import org.civicops.core.notifications.Inbox;
+import org.civicops.core.security.CivicOpsPrincipal;
 import org.civicops.donations.campaign.*;
 import org.civicops.donations.campaign.dto.CreateCampaignRequest;
 import org.civicops.donations.donation.*;
@@ -16,12 +20,15 @@ import org.civicops.donations.donation.dto.CreateDonationRequest;
 import org.civicops.donations.donor.*;
 import org.civicops.donations.donor.dto.CreateDonorRequest;
 import org.civicops.donations.reporting.DonationReportingService;
+import org.civicops.events.WaitlistPromoted;
 import org.civicops.events.event.EventService;
 import org.civicops.events.event.EventStatus;
 import org.civicops.events.registration.EventRegistrationService;
 import org.civicops.events.registration.RegistrationStatus;
 import org.civicops.events.registration.dto.CreateRegistrationRequest;
 import org.civicops.events.reporting.EventReportingService;
+import org.civicops.grantreporting.evidence.EvidenceSourceModule;
+import org.civicops.grantreporting.template.ReportSectionType;
 import org.civicops.grants.expense.*;
 import org.civicops.grants.expense.dto.CreateGrantExpenseRequest;
 import org.civicops.grants.grant.*;
@@ -48,11 +55,15 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -76,6 +87,228 @@ class PostgreSqlCoreIntegrationTest {
   }
 
   @Autowired JdbcTemplate jdbc;
+  @Autowired AuditLog audit;
+  @Autowired Administration administration;
+  @Autowired Inbox inbox;
+  @Autowired TransactionTemplate transactions;
+  @Autowired org.civicops.core.admin.AccountLinks accountLinks;
+
+  @Test
+  @Transactional
+  void retryingFailedEmailUsesOneInboxEntryAndStopsAfterSuccess() {
+    UUID tenant = UUID.randomUUID(), user = UUID.randomUUID();
+    String address = user + "@example.invalid";
+    insertOrganization(tenant, "NONPROFIT");
+    insertUser(user, address);
+    insertMembership(UUID.randomUUID(), tenant, user, "VOLUNTEER");
+    jdbc.update("update app_user set email_verified=true where id=?", user);
+    var delivery = org.mockito.Mockito.mock(org.civicops.core.admin.Delivery.class);
+    org.mockito.Mockito.when(delivery.configured()).thenReturn(true);
+    org.mockito.Mockito.when(delivery.alert(address)).thenReturn(false, true);
+    var worker = new Inbox(jdbc, delivery);
+    worker.save(tenant, user, true, false, true);
+    worker.promoted(new WaitlistPromoted(tenant, UUID.randomUUID(), UUID.randomUUID(), user));
+    worker.deliver();
+    assertThat(
+            jdbc.queryForObject(
+                "select count(*) from notification where user_id=? and attempts=1 and next_attempt>now()",
+                Integer.class,
+                user))
+        .isOne();
+    jdbc.update("update notification set next_attempt=now() where user_id=?", user);
+    worker.deliver();
+    worker.deliver();
+    org.mockito.Mockito.verify(delivery, org.mockito.Mockito.times(2)).alert(address);
+    assertThat(worker.list(tenant, user, 0).items()).hasSize(1);
+  }
+
+  @Test
+  void anExpiredResetLinkCannotBeRedeemedEvenBeforeCleanup() throws Exception {
+    UUID user = UUID.randomUUID();
+    String address = user + "@example.invalid";
+    insertUser(user, address);
+    String token = UUID.randomUUID().toString();
+    var hash =
+        java.util.HexFormat.of()
+            .formatHex(
+                java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(token.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    jdbc.update(
+        "insert into account_link(id,digest,purpose,user_id,email,expires_at) values(?,?,'RESET',?,?,now()-interval '1 minute')",
+        UUID.randomUUID(),
+        hash,
+        user,
+        address);
+    var request =
+        new org.civicops.core.admin.AdministrationController.Complete(
+            token, "RESET", "sample-reset-password", null, null);
+    assertThatThrownBy(() -> accountLinks.complete(request))
+        .isInstanceOf(org.civicops.shared.exception.BusinessRuleException.class);
+    accountLinks.prune();
+    assertThat(
+            jdbc.queryForObject(
+                "select count(*) from account_link where user_id=?", Integer.class, user))
+        .isZero();
+    assertThat(
+            jdbc.queryForObject(
+                "select session_version from app_user where id=?", Long.class, user))
+        .isZero();
+  }
+
+  @Test
+  void simultaneousPlatformChangesLeaveAnActiveAdministrator() throws Exception {
+    UUID a = UUID.randomUUID(), b = UUID.randomUUID();
+    insertUser(a, a + "@example.invalid");
+    insertUser(b, b + "@example.invalid");
+    jdbc.update("update app_user set system_admin=true where id in (?,?)", a, b);
+    var gate = new CyclicBarrier(2);
+    try (var pool = Executors.newFixedThreadPool(2)) {
+      var first = pool.submit(() -> revokeSelf(a, gate));
+      var second = pool.submit(() -> revokeSelf(b, gate));
+      assertThat(List.of(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS)))
+          .containsExactlyInAnyOrder(true, false);
+    }
+    assertThat(
+            jdbc.queryForObject(
+                "select count(*) from app_user where system_admin and active and id in (?,?)",
+                Integer.class,
+                a,
+                b))
+        .isOne();
+  }
+
+  private boolean revokeSelf(UUID user, CyclicBarrier gate) throws Exception {
+    SecurityContextHolder.getContext()
+        .setAuthentication(
+            UsernamePasswordAuthenticationToken.authenticated(
+                new CivicOpsPrincipal(user, "operator@example.invalid"), null, List.of()));
+    try {
+      gate.await(5, TimeUnit.SECONDS);
+      administration.changeAccount(user, Administration.AccountAction.REVOKE_ADMIN);
+      return true;
+    } catch (org.civicops.shared.exception.ConflictException rejected) {
+      return false;
+    } finally {
+      SecurityContextHolder.clearContext();
+    }
+  }
+
+  @Test
+  void auditIsAtomicRedactedAndRetainedUntilExpiry() {
+    UUID target = UUID.randomUUID();
+    transactions.executeWithoutResult(
+        tx -> {
+          audit.record(null, AuditLog.Action.EMAIL_VERIFIED, target);
+          tx.setRollbackOnly();
+        });
+    String count = "select count(*) from audit_event where target_id=?";
+    assertThat(jdbc.queryForObject(count, Integer.class, target)).isZero();
+    transactions.executeWithoutResult(
+        tx -> audit.record(null, AuditLog.Action.EMAIL_VERIFIED, target));
+    assertThat(jdbc.queryForObject(count, Integer.class, target)).isOne();
+    assertThat(
+            jdbc.queryForList(
+                "select column_name from information_schema.columns where table_name='audit_event'",
+                String.class))
+        .containsExactlyInAnyOrder(
+            "id",
+            "occurred_at",
+            "organization_id",
+            "actor_id",
+            "target_id",
+            "action",
+            "outcome",
+            "correlation_id");
+    assertThatThrownBy(
+            () -> jdbc.update("update audit_event set target_id=null where target_id=?", target))
+        .isInstanceOf(org.springframework.dao.DataAccessException.class);
+    assertThatThrownBy(() -> jdbc.update("delete from audit_event where target_id=?", target))
+        .isInstanceOf(org.springframework.dao.DataAccessException.class);
+    jdbc.update(
+        "insert into audit_event(target_id,action,outcome,occurred_at,correlation_id) values(?,'EMAIL_VERIFIED','SUCCESS',now()-interval '366 days',?)",
+        target,
+        UUID.randomUUID());
+    audit.expire();
+    assertThat(jdbc.queryForObject(count, Integer.class, target)).isOne();
+  }
+
+  @Test
+  void membershipChangesPreserveOneAdministratorAndRollbackRejectedAudit() throws Exception {
+    UUID tenant = UUID.randomUUID(), first = UUID.randomUUID(), second = UUID.randomUUID();
+    insertOrganization(tenant, "NONPROFIT");
+    insertUser(first, first + "@example.invalid");
+    insertUser(second, second + "@example.invalid");
+    UUID m1 = UUID.randomUUID(), m2 = UUID.randomUUID();
+    insertMembership(m1, tenant, first, "ORG_ADMIN");
+    insertMembership(m2, tenant, second, "ORG_ADMIN");
+    var gate = new CyclicBarrier(2);
+    try (var pool = Executors.newFixedThreadPool(2)) {
+      var a = pool.submit(() -> removeSelf(tenant, first, m1, gate));
+      var b = pool.submit(() -> removeSelf(tenant, second, m2, gate));
+      assertThat(List.of(a.get(10, TimeUnit.SECONDS), b.get(10, TimeUnit.SECONDS)))
+          .containsExactlyInAnyOrder(true, false);
+    }
+    assertThat(
+            jdbc.queryForObject(
+                "select count(*) from organization_membership where organization_id=? and active",
+                Integer.class,
+                tenant))
+        .isOne();
+    assertThat(
+            jdbc.queryForObject(
+                "select count(*) from audit_event where organization_id=? and action='MEMBER_REMOVED'",
+                Integer.class,
+                tenant))
+        .isOne();
+  }
+
+  private boolean removeSelf(UUID tenant, UUID user, UUID membership, CyclicBarrier gate)
+      throws Exception {
+    SecurityContextHolder.getContext()
+        .setAuthentication(
+            UsernamePasswordAuthenticationToken.authenticated(
+                new CivicOpsPrincipal(user, "member@example.invalid"), null, List.of()));
+    try {
+      gate.await(5, TimeUnit.SECONDS);
+      administration.member(tenant, membership, null, false);
+      return true;
+    } catch (org.civicops.shared.exception.ConflictException rejected) {
+      return false;
+    } finally {
+      SecurityContextHolder.clearContext();
+    }
+  }
+
+  @Test
+  void inboxDeduplicatesPromotionsAndGrantRemindersAndRespectsPreferences() {
+    UUID tenant = UUID.randomUUID(), user = UUID.randomUUID();
+    insertOrganization(tenant, "NONPROFIT");
+    insertUser(user, user + "@example.invalid");
+    insertMembership(UUID.randomUUID(), tenant, user, "ORG_ADMIN");
+    var promoted = new WaitlistPromoted(tenant, UUID.randomUUID(), UUID.randomUUID(), user);
+    inbox.promoted(promoted);
+    inbox.promoted(promoted);
+    var feed = inbox.list(tenant, user, 0);
+    assertThat(feed.items()).hasSize(1);
+    inbox.read(tenant, UUID.randomUUID(), feed.items().getFirst().id());
+    assertThat(inbox.list(tenant, user, 0).items().getFirst().read()).isFalse();
+    inbox.read(tenant, user, feed.items().getFirst().id());
+    assertThat(inbox.list(tenant, user, 0).items().getFirst().read()).isTrue();
+    inbox.save(tenant, user, false, true, false);
+    inbox.promoted(new WaitlistPromoted(tenant, UUID.randomUUID(), UUID.randomUUID(), user));
+    insertGrant(tenant, user, new BigDecimal("500.00"), "ACTIVE");
+    inbox.deadlines();
+    inbox.deadlines();
+    assertThat(inbox.list(tenant, user, 0).items())
+        .extracting(Inbox.Notice::kind)
+        .containsExactly("GRANT_DEADLINE", "WAITLIST_PROMOTED");
+    jdbc.update(
+        "update organization_membership set role='VOLUNTEER' where organization_id=?", tenant);
+    assertThat(inbox.list(tenant, user, 0).items())
+        .extracting(Inbox.Notice::kind)
+        .containsExactly("WAITLIST_PROMOTED");
+  }
+
   @Autowired AssignmentService assignmentService;
   @Autowired VolunteerService volunteerService;
   @Autowired OpportunityService opportunityService;
@@ -160,7 +393,7 @@ class PostgreSqlCoreIntegrationTest {
     Integer migrations =
         jdbc.queryForObject(
             "SELECT COUNT(*) FROM flyway_schema_history WHERE success = true", Integer.class);
-    assertThat(migrations).isEqualTo(14);
+    assertThat(migrations).isEqualTo(17);
     assertThat(jdbc.queryForObject("SELECT to_regclass('public.refresh_token')", String.class))
         .isEqualTo("refresh_token");
     assertThat(jdbc.queryForObject("SELECT to_regclass('public.volunteer')", String.class))
@@ -2761,6 +2994,163 @@ class PostgreSqlCoreIntegrationTest {
   }
 
   @Test
+  void selfRegistrationFindsAndCancelsOnlyTheCurrentMemberEntryInItsOrganization() {
+    UUID org = UUID.randomUUID(), other = UUID.randomUUID(), member = UUID.randomUUID();
+    insertOrganization(org, "NONPROFIT");
+    insertOrganization(other, "NONPROFIT");
+    insertUser(member, "event-self-" + member + "@example.org");
+    UUID event = insertOpenEvent(org, member, 1, true);
+    UUID anotherEvent = insertOpenEvent(org, member, 1, true);
+    var request = new CreateRegistrationRequest(null, null, null);
+    var original = eventRegistrationService.register(org, event, member, request);
+    assertThat(eventRegistrationService.cancelMine(org, event, member).id())
+        .isEqualTo(original.id());
+    assertThatThrownBy(() -> eventRegistrationService.mine(org, event, member))
+        .isInstanceOf(org.civicops.shared.exception.ResourceNotFoundException.class);
+
+    var current = eventRegistrationService.register(org, event, member, request);
+    assertThat(current.id()).isNotEqualTo(original.id());
+    assertThatThrownBy(() -> eventRegistrationService.mine(other, event, member))
+        .isInstanceOf(org.civicops.shared.exception.ResourceNotFoundException.class);
+    assertThatThrownBy(() -> eventRegistrationService.mine(org, anotherEvent, member))
+        .isInstanceOf(org.civicops.shared.exception.ResourceNotFoundException.class);
+    assertThatThrownBy(() -> eventRegistrationService.cancelMine(org, event, UUID.randomUUID()))
+        .isInstanceOf(org.civicops.shared.exception.ResourceNotFoundException.class);
+    assertThatThrownBy(() -> eventRegistrationService.cancelMine(other, event, member))
+        .isInstanceOf(org.civicops.shared.exception.ResourceNotFoundException.class);
+    assertThat(eventRegistrationService.mine(org, event, member).id()).isEqualTo(current.id());
+    assertThat(eventRegistrationService.cancelMine(org, event, member).id())
+        .isEqualTo(current.id());
+    assertThat(eventReportingService.report(org, event).cancelled()).isEqualTo(2);
+  }
+
+  @Test
+  void addedSeatsGoToWaitingAttendeesBeforeConcurrentNewcomer() throws Exception {
+    UUID org = UUID.randomUUID(), user = UUID.randomUUID();
+    insertOrganization(org, "NONPROFIT");
+    insertUser(user, "event-capacity-" + user + "@example.org");
+    UUID event = insertOpenEvent(org, user, 1, true);
+    var first = registerGuest(org, event, "first");
+    var second = registerGuest(org, event, "second");
+    var third = registerGuest(org, event, "third");
+    var fourth = registerGuest(org, event, "fourth");
+    eventRegistrationService.cancel(org, first.id());
+    assertThat(eventRegistrationService.detail(org, second.id()).status())
+        .isEqualTo(RegistrationStatus.REGISTERED);
+    assertThat(eventRegistrationService.detail(org, third.id()).status())
+        .isEqualTo(RegistrationStatus.WAITLISTED);
+    assertThat(
+            race(
+                () -> eventService.update(org, event, capacityChange(3)),
+                () -> registerGuest(org, event, "newcomer")))
+        .containsExactly(true, true);
+    assertThat(eventRegistrationService.detail(org, third.id()).status())
+        .isEqualTo(RegistrationStatus.REGISTERED);
+    assertThat(eventRegistrationService.detail(org, fourth.id()).status())
+        .isEqualTo(RegistrationStatus.REGISTERED);
+    var report = eventReportingService.report(org, event);
+    assertThat(report.registered()).isEqualTo(3);
+    assertThat(report.waitlisted()).isOne();
+    assertThatThrownBy(() -> eventService.update(org, event, capacityChange(2)))
+        .isInstanceOf(org.civicops.shared.exception.BusinessRuleException.class);
+    assertThat(eventService.detail(org, event).capacity()).isEqualTo(3);
+  }
+
+  @Test
+  void shrinkingCapacityAndTakingLastSeatCannotBothSucceed() throws Exception {
+    UUID org = UUID.randomUUID(), user = UUID.randomUUID();
+    insertOrganization(org, "NONPROFIT");
+    insertUser(user, "event-shrink-" + user + "@example.org");
+    UUID event = insertOpenEvent(org, user, 2, false);
+    var first = registerGuest(org, event, "first");
+    eventRegistrationService.checkIn(org, first.id());
+    assertThat(
+            race(
+                () -> eventService.update(org, event, capacityChange(1)),
+                () -> registerGuest(org, event, "second")))
+        .containsExactlyInAnyOrder(true, false);
+    var report = eventReportingService.report(org, event);
+    assertThat(report.attended() + report.registered()).isEqualTo(report.capacity().longValue());
+  }
+
+  @Test
+  void rosterHasStablePagesWhenRegistrationTimesMatchAndWaitlistRemovalsDoNotPromote() {
+    UUID org = UUID.randomUUID(), user = UUID.randomUUID();
+    insertOrganization(org, "NONPROFIT");
+    insertUser(user, "event-pages-" + user + "@example.org");
+    UUID event = insertOpenEvent(org, user, 1, true);
+    registerGuest(org, event, "first");
+    for (int i = 0; i < 51; i++) insertRegistration(org, event, "WAITLISTED");
+    jdbc.update(
+        "UPDATE event_registration SET registration_date=CURRENT_TIMESTAMP WHERE event_id=?",
+        event);
+    var sort = Sort.by("registrationDate");
+    var page =
+        eventRegistrationService.list(
+            org,
+            event,
+            RegistrationStatus.WAITLISTED,
+            null,
+            null,
+            null,
+            PageRequest.of(0, 50, sort));
+    var next =
+        eventRegistrationService.list(
+            org,
+            event,
+            RegistrationStatus.WAITLISTED,
+            null,
+            null,
+            null,
+            PageRequest.of(1, 50, sort));
+    assertThat(page.getContent()).hasSize(50);
+    assertThat(next.getContent()).hasSize(1);
+    var last = next.getContent().getFirst();
+    assertThat(page.getContent()).doesNotContain(last);
+    eventRegistrationService.cancel(org, last.id());
+    var report = eventReportingService.report(org, event);
+    assertThat(report.registered()).isOne();
+    assertThat(report.waitlisted()).isEqualTo(50);
+    eventService.transition(org, event, EventStatus.CANCELLED);
+    assertThatThrownBy(
+            () -> eventRegistrationService.cancel(org, page.getContent().getFirst().id()))
+        .isInstanceOf(org.civicops.shared.exception.BusinessRuleException.class);
+  }
+
+  private org.civicops.events.registration.dto.RegistrationDetailResponse registerGuest(
+      UUID org, UUID event, String name) {
+    return eventRegistrationService.register(
+        org, event, null, new CreateRegistrationRequest(name, name + "@example.org", null));
+  }
+
+  private org.civicops.events.event.dto.UpdateEventRequest capacityChange(int capacity) {
+    return new org.civicops.events.event.dto.UpdateEventRequest(
+        null, null, null, null, null, null, capacity, null, null, null, null, null);
+  }
+
+  @Test
+  void eventSummarySeparatesOpenSeatsUnlimitedEventsAndHistoricalWaitlists() {
+    UUID org = UUID.randomUUID(), user = UUID.randomUUID();
+    insertOrganization(org, "NONPROFIT");
+    insertUser(user, "event-summary-" + user + "@example.org");
+    UUID full = insertOpenEvent(org, user, 1, true);
+    registerGuest(org, full, "first");
+    registerGuest(org, full, "waiting");
+    UUID open = insertOpenEvent(org, user, 4, true);
+    eventRegistrationService.checkIn(org, registerGuest(org, open, "checkedin").id());
+    insertEvent(
+        org, user, "REGISTRATION_OPEN", null, false, null, null, Instant.now().plusSeconds(7200));
+    var report = eventReportingService.summary(org);
+    assertThat(report.availableSeats()).isEqualTo(3);
+    assertThat(report.unlimitedEvents()).isOne();
+    assertThat(report.activeWaitlist()).isOne();
+    eventService.transition(org, full, EventStatus.CANCELLED);
+    report = eventReportingService.summary(org);
+    assertThat(report.waitlistedAttendees()).isOne();
+    assertThat(report.activeWaitlist()).isZero();
+  }
+
+  @Test
   void eventGrantAndCampaignLinksAreOrganizationSafeAndLifecycleIsolated() {
     UUID orgA = UUID.randomUUID(),
         orgB = UUID.randomUUID(),
@@ -3147,6 +3537,113 @@ class PostgreSqlCoreIntegrationTest {
     assertThatThrownBy(
             () -> insertMembership(UUID.randomUUID(), organizationId, userId, "SYSTEM_ADMIN"))
         .isInstanceOf(DataIntegrityViolationException.class);
+  }
+
+  @Test
+  void linkedVolunteerKeepsHistoryAndOnlyAssignedHoursContributeToGrantEvidence() {
+    UUID org = UUID.randomUUID(),
+        other = UUID.randomUUID(),
+        admin = UUID.randomUUID(),
+        member = UUID.randomUUID(),
+        outsider = UUID.randomUUID();
+    insertOrganization(org, "NONPROFIT");
+    insertOrganization(other, "NONPROFIT");
+    insertUser(admin, admin + "@example.org");
+    insertUser(member, member + "@example.org");
+    insertUser(outsider, outsider + "@example.org");
+    insertMembership(UUID.randomUUID(), org, admin, "ORG_ADMIN");
+    insertMembership(UUID.randomUUID(), org, member, "VOLUNTEER");
+    insertMembership(UUID.randomUUID(), other, outsider, "VOLUNTEER");
+    UUID grant = insertGrant(org, admin, new BigDecimal("5000.00"), "ACTIVE");
+    UUID event =
+        insertEvent(
+            org,
+            admin,
+            "REGISTRATION_OPEN",
+            null,
+            false,
+            grant,
+            null,
+            Instant.now().plus(Duration.ofDays(1)));
+    UUID opportunity = insertOpportunity(org);
+    jdbc.update("UPDATE volunteer_opportunity SET event_id=? WHERE id=?", event, opportunity);
+    UUID shift = insertShift(org, opportunity);
+    UUID profile = insertVolunteer(org, "existing-" + member + "@example.org");
+    UUID otherProfile = insertVolunteer(org, "second-" + member + "@example.org");
+    var assignment = assignmentService.register(org, shift, profile);
+    assignmentService.register(org, shift, otherProfile);
+    assertThat(volunteerService.linkableMembers(org))
+        .extracting(m -> m.userId())
+        .containsExactly(member);
+    assertThatThrownBy(() -> volunteerService.link(org, profile, outsider))
+        .isInstanceOf(org.civicops.shared.exception.BusinessRuleException.class);
+    assertThatThrownBy(() -> volunteerService.link(other, profile, outsider))
+        .isInstanceOf(org.civicops.shared.exception.ResourceNotFoundException.class);
+    assertThat(volunteerService.link(org, profile, member).id()).isEqualTo(profile);
+    assertThat(
+            jdbc.queryForObject(
+                "select count(*) from audit_event where organization_id=? and target_id=? and action='VOLUNTEER_LINKED' and outcome='SUCCESS'",
+                Integer.class,
+                org,
+                profile))
+        .isEqualTo(1);
+    assertThat(volunteerService.linkableMembers(org)).isEmpty();
+    assertThatThrownBy(() -> volunteerService.link(org, otherProfile, member))
+        .isInstanceOf(org.civicops.shared.exception.ConflictException.class);
+    assignmentService.checkIn(org, assignment.id());
+    assignmentService.checkOut(org, assignment.id());
+    LocalDate today = LocalDate.now();
+    for (boolean assigned : List.of(true, false)) {
+      var submitted =
+          hourEntryService.submit(
+              org,
+              new org.civicops.volunteers.hours.dto.CreateHourEntryRequest(
+                  profile,
+                  assigned ? assignment.id() : null,
+                  today,
+                  BigDecimal.valueOf(assigned ? 2 : 1),
+                  null));
+      assertThat(reportingService.summary(org, today, today).pendingHourEntries()).isEqualTo(1);
+      hourEntryService.approve(org, submitted.id(), admin);
+    }
+    eventService.transition(org, event, EventStatus.CANCELLED);
+    assertThat(assignmentService.forVolunteer(org, profile, PageRequest.of(0, 20)).getContent())
+        .singleElement()
+        .satisfies(
+            row -> {
+              assertThat(row.id()).isEqualTo(assignment.id());
+              assertThat(row.shiftId()).isEqualTo(shift);
+              assertThat(row.shiftTitle()).isEqualTo("Test Shift");
+            });
+    assertThat(reportingService.summary(org, today, today).approvedHours())
+        .isEqualByComparingTo("3");
+    assertThat(reportingService.summary(org, today, today).pendingHourEntries()).isZero();
+    var template =
+        grantReportTemplateService.create(
+            org,
+            admin,
+            new org.civicops.grantreporting.template.GrantReportTemplateDtos.Create(
+                "Service", null, null));
+    grantReportTemplateService.addSection(
+        org,
+        template.id(),
+        new org.civicops.grantreporting.template.GrantReportTemplateDtos.AddSection(
+            "outcomes", "Outcomes", null, 1, ReportSectionType.OUTCOMES, true, null));
+    var report =
+        grantReportService.create(
+            org,
+            grant,
+            admin,
+            new org.civicops.grantreporting.report.GrantReportDtos.Create(
+                template.id(),
+                today.minusDays(1),
+                today,
+                Set.of(EvidenceSourceModule.GRANT, EvidenceSourceModule.VOLUNTEERS)));
+    grantReportService.generate(org, report.id(), false);
+    assertThat(grantReportService.evidence(org, report.id(), true))
+        .filteredOn(row -> row.metricKey().equals("volunteer.approved_hours"))
+        .singleElement()
+        .satisfies(row -> assertThat(row.numericValue()).isEqualByComparingTo("2"));
   }
 
   @Test

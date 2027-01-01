@@ -4,6 +4,7 @@ import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import java.util.*;
@@ -58,6 +59,55 @@ class VolunteerEndpointSecurityMvcTest {
             get("/api/v1/organizations/{orgId}/volunteers", org).with(authentication(auth(user))))
         .andExpect(status().isForbidden())
         .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+  }
+
+  @Test
+  void coordinatorCannotListOrLinkMemberAccountsEvenAtCreation() throws Exception {
+    UUID org = UUID.randomUUID(), user = UUID.randomUUID();
+    doThrow(new AccessDeniedException("not admin")).when(access).requireLink(org);
+    String path = "/api/v1/organizations/" + org + "/volunteers";
+    mvc.perform(get(path + "/linkable-members").with(authentication(auth(user))))
+        .andExpect(status().isForbidden());
+    mvc.perform(
+            post(path + "/" + UUID.randomUUID() + "/link")
+                .with(authentication(auth(user)))
+                .contentType("application/json")
+                .content("{\"userId\":\"" + UUID.randomUUID() + "\"}"))
+        .andExpect(status().isForbidden());
+    mvc.perform(
+            post(path)
+                .with(authentication(auth(user)))
+                .contentType("application/json")
+                .content(
+                    """
+                {"firstName":"Ada","lastName":"Lovelace","email":"ada@example.org","userId":"%s"}
+                """
+                        .formatted(UUID.randomUUID())))
+        .andExpect(status().isForbidden());
+    verifyNoInteractions(service);
+  }
+
+  @Test
+  void linkingRetainsVolunteerIdentityAndRequiresAnAccount() throws Exception {
+    UUID org = UUID.randomUUID(),
+        user = UUID.randomUUID(),
+        profile = UUID.randomUUID(),
+        member = UUID.randomUUID();
+    String path = "/api/v1/organizations/" + org + "/volunteers/" + profile + "/link";
+    mvc.perform(
+            post(path)
+                .with(authentication(auth(user)))
+                .contentType("application/json")
+                .content("{}"))
+        .andExpect(status().isBadRequest());
+    mvc.perform(
+            post(path)
+                .with(authentication(auth(user)))
+                .contentType("application/json")
+                .content("{\"userId\":\"" + member + "\"}"))
+        .andExpect(status().isOk());
+    verify(access).requireLink(org);
+    verify(service).link(org, profile, member);
   }
 
   @Test

@@ -130,9 +130,8 @@ export class FoodPantryApiService {
   }
 
   transactions(org: string, lotId: string) {
-    return this.http.get<PageResponse<InventoryTransaction>>(
+    return this.http.get<InventoryTransaction[]>(
       `${this.org(org)}/pantry-inventory/${lotId}/transactions`,
-      { params: { page: 0, size: 50, sort: "createdAt,desc" } },
     );
   }
 

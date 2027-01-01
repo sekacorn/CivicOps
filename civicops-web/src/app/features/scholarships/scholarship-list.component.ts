@@ -1,7 +1,7 @@
 import { Component, inject, OnInit, signal } from "@angular/core";
 import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
 import { ActivatedRoute, RouterLink } from "@angular/router";
-import { forkJoin } from "rxjs";
+import { forkJoin, of } from "rxjs";
 import { ApiErrorService } from "../../core/http/api-error.service";
 import { ApiError, PageResponse } from "../../core/models/api.models";
 import {
@@ -428,7 +428,10 @@ export class ScholarshipListComponent implements OnInit {
   }
 
   canReview(): boolean {
-    return this.context.hasAnyRole("SCHOLARSHIP_REVIEWER");
+    return this.context.hasAnyRole(
+      "SCHOLARSHIP_REVIEWER",
+      "SCHOLARSHIP_MANAGER",
+    );
   }
 
   label(value: string): string {
@@ -459,12 +462,24 @@ export class ScholarshipListComponent implements OnInit {
   }
 
   loadSupportingData(): void {
+    const canReport = this.context.hasAnyRole(
+      "SCHOLARSHIP_MANAGER",
+      "PROGRAM_MANAGER",
+    );
     const calls = {
-      summary: this.api.summary(this.organizationId),
-      reviews: this.api.myReviews(this.organizationId),
-      reviewReport: this.api.reviewReport(this.organizationId),
-      applicants: this.api.applicants(this.organizationId),
-      awards: this.api.awards(this.organizationId),
+      summary: canReport ? this.api.summary(this.organizationId) : of(null),
+      reviews: this.canReview()
+        ? this.api.myReviews(this.organizationId)
+        : of(null),
+      reviewReport: canReport
+        ? this.api.reviewReport(this.organizationId)
+        : of(null),
+      applicants: this.canManage()
+        ? this.api.applicants(this.organizationId)
+        : of(null),
+      awards: this.canManage()
+        ? this.api.awards(this.organizationId)
+        : of(null),
     };
     forkJoin(calls).subscribe({
       next: (result) => {

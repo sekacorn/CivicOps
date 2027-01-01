@@ -27,6 +27,20 @@ public class User extends BaseEntity {
   @Column(nullable = false)
   private boolean emailVerified;
 
+  @Column(nullable = false)
+  private boolean systemAdmin;
+
+  @Column(nullable = false)
+  private long sessionVersion;
+
+  public boolean isSystemAdmin() {
+    return systemAdmin;
+  }
+
+  public long getSessionVersion() {
+    return sessionVersion;
+  }
+
   protected User() {}
 
   User(String firstName, String lastName, String normalizedEmail, String passwordHash) {

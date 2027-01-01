@@ -22,6 +22,12 @@ export interface EventFilters {
   campaignId?: string;
   page: number;
 }
+export interface EventSummaryReport {
+  openRegistrationEvents: number;
+  availableSeats: number;
+  unlimitedEvents: number;
+  activeWaitlist: number;
+}
 export interface EventMutation {
   name: string;
   description: string | null;
@@ -74,15 +80,31 @@ export class EventApiService {
       {},
     );
   }
-  registrations(org: string, eventId: string, status?: RegistrationStatus) {
+  registrations(
+    org: string,
+    eventId: string,
+    page = 0,
+    status?: RegistrationStatus,
+  ) {
     let params = new HttpParams()
-      .set("page", 0)
+      .set("page", page)
       .set("size", 50)
       .set("sort", "registrationDate,asc");
     if (status) params = params.set("status", status);
     return this.http.get<PageResponse<RegistrationSummary>>(
       `${this.events(org)}/${eventId}/registrations`,
       { params },
+    );
+  }
+  mine(org: string, eventId: string) {
+    return this.http.get<RegistrationDetail>(
+      `${this.events(org)}/${eventId}/registrations/me`,
+    );
+  }
+  cancelMine(org: string, eventId: string) {
+    return this.http.post<RegistrationDetail>(
+      `${this.events(org)}/${eventId}/registrations/me/cancel`,
+      {},
     );
   }
   register(
@@ -126,6 +148,12 @@ export class EventApiService {
   report(org: string, eventId: string) {
     return this.http.get<EventReport>(
       `${this.base}/organizations/${org}/events/${eventId}/report`,
+    );
+  }
+  summary(org: string, from: string) {
+    return this.http.get<EventSummaryReport>(
+      `${this.base}/organizations/${org}/event-reports/summary`,
+      { params: { from } },
     );
   }
 }

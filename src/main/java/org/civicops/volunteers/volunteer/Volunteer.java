@@ -127,6 +127,13 @@ public class Volunteer extends BaseEntity {
     return user;
   }
 
+  void link(User member) {
+    if (user != null)
+      throw new org.civicops.shared.exception.ConflictException(
+          "VOLUNTEER_ALREADY_LINKED", "This volunteer already has a member account");
+    user = member;
+  }
+
   public String getFirstName() {
     return firstName;
   }

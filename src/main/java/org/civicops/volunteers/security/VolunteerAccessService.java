@@ -43,6 +43,10 @@ public class VolunteerAccessService {
     access.requireAnyRole(userId(), orgId, Role.VOLUNTEER_COORDINATOR);
   }
 
+  public void requireLink(UUID orgId) {
+    access.requireRole(userId(), orgId, Role.ORG_ADMIN);
+  }
+
   public void requireOpportunityManage(UUID orgId) {
     access.requireAnyRole(userId(), orgId, Role.VOLUNTEER_COORDINATOR, Role.PROGRAM_MANAGER);
   }

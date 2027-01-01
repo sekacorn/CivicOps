@@ -33,6 +33,7 @@ public class JwtService {
         JwtClaimsSet.builder()
             .issuer("civicops-api")
             .subject(user.getId().toString())
+            .claim("sv", user.getSessionVersion())
             .issuedAt(issuedAt)
             .expiresAt(issuedAt.plus(properties.accessTokenTtl()))
             .id(UUID.randomUUID().toString())

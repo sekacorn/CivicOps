@@ -69,9 +69,8 @@ public class EventRegistrationService {
             eventId, email, ACTIVE))
       throw new ConflictException(
           "DUPLICATE_REGISTRATION", "Email already has an active registration");
-    long seated = registrations.countSeated(eventId);
     RegistrationStatus status =
-        event.getCapacity() == null || seated < event.getCapacity()
+        events.fillAvailableSeats(event)
             ? RegistrationStatus.REGISTERED
             : (event.isWaitlistEnabled() ? RegistrationStatus.WAITLISTED : null);
     if (status == null)
@@ -111,28 +110,46 @@ public class EventRegistrationService {
       Instant to,
       Pageable p) {
     events.require(org, eventId);
-    Specification<EventRegistration> s = (r, q, c) -> c.equal(r.get("event").get("id"), eventId);
+    Specification<EventRegistration> s =
+        (r, q, c) ->
+            c.and(
+                c.equal(r.get("organization").get("id"), org),
+                c.equal(r.get("event").get("id"), eventId));
     if (status != null) s = s.and((r, q, c) -> c.equal(r.get("status"), status));
     if (email != null)
       s = s.and((r, q, c) -> c.equal(c.lower(r.get("attendeeEmail")), normalize(email)));
     if (from != null)
       s = s.and((r, q, c) -> c.greaterThanOrEqualTo(r.get("registrationDate"), from));
     if (to != null) s = s.and((r, q, c) -> c.lessThanOrEqualTo(r.get("registrationDate"), to));
-    return registrations.findAll(s, p).map(RegistrationSummaryResponse::from);
+    // Timestamps and names can match across page boundaries.
+    Pageable stable =
+        PageRequest.of(p.getPageNumber(), p.getPageSize(), p.getSort().and(Sort.by("id")));
+    return registrations.findAll(s, stable).map(RegistrationSummaryResponse::from);
   }
 
   @Transactional
   public RegistrationDetailResponse cancel(UUID org, UUID id) {
-    EventRegistration r = require(org, id);
-    EventRecord event = events.requireLocked(org, r.getEvent().getId());
+    EventRecord event = lockForRegistration(org, id);
+    return cancel(event, require(org, id));
+  }
+
+  @Transactional
+  public RegistrationDetailResponse cancelMine(UUID org, UUID eventId, UUID user) {
+    EventRecord event = events.requireLocked(org, eventId);
+    requireMutable(event);
+    return cancel(event, activeRegistration(org, eventId, user));
+  }
+
+  private RegistrationDetailResponse cancel(EventRecord event, EventRegistration r) {
     RegistrationStatus before = r.getStatus();
     r.cancel();
-    if (before == RegistrationStatus.REGISTERED) promote(event);
+    if (before == RegistrationStatus.REGISTERED) events.fillAvailableSeats(event);
     return RegistrationDetailResponse.from(r);
   }
 
   @Transactional
   public RegistrationDetailResponse checkIn(UUID org, UUID id) {
+    lockForRegistration(org, id);
     EventRegistration r = require(org, id);
     r.checkIn(clock.instant());
     return RegistrationDetailResponse.from(r);
@@ -140,6 +157,7 @@ public class EventRegistrationService {
 
   @Transactional
   public RegistrationDetailResponse checkOut(UUID org, UUID id) {
+    lockForRegistration(org, id);
     EventRegistration r = require(org, id);
     r.checkOut(clock.instant());
     return RegistrationDetailResponse.from(r);
@@ -147,22 +165,32 @@ public class EventRegistrationService {
 
   @Transactional(readOnly = true)
   public RegistrationDetailResponse mine(UUID org, UUID eventId, UUID user) {
-    return RegistrationDetailResponse.from(
-        registrations
-            .findAll(
-                (root, q, cb) ->
-                    cb.and(
-                        cb.equal(root.get("event").get("id"), eventId),
-                        cb.equal(root.get("registeredUser").get("id"), user)),
-                PageRequest.of(0, 1))
-            .stream()
-            .findFirst()
-            .orElseThrow(() -> new ResourceNotFoundException("EventRegistration", eventId)));
+    return RegistrationDetailResponse.from(activeRegistration(org, eventId, user));
   }
 
-  private void promote(EventRecord e) {
-    if (e.getCapacity() == null || registrations.countSeated(e.getId()) >= e.getCapacity()) return;
-    registrations.waitlisted(e.getId()).stream().findFirst().ifPresent(EventRegistration::promote);
+  private EventRegistration activeRegistration(UUID org, UUID eventId, UUID user) {
+    return registrations
+        .findFirstByOrganizationIdAndEventIdAndRegisteredUserIdAndStatusInOrderByRegistrationDateDescIdDesc(
+            org, eventId, user, ACTIVE)
+        .orElseThrow(() -> new ResourceNotFoundException("EventRegistration", eventId));
+  }
+
+  private EventRecord lockForRegistration(UUID org, UUID id) {
+    // Read only the immutable parent ID until we hold the lock. Caching the registration here
+    // could hide a concurrent promotion, cancellation or check-in while waiting for the lock.
+    UUID eventId =
+        registrations
+            .findEventId(id, org)
+            .orElseThrow(() -> new ResourceNotFoundException("EventRegistration", id));
+    EventRecord event = events.requireLocked(org, eventId);
+    requireMutable(event);
+    return event;
+  }
+
+  private static void requireMutable(EventRecord event) {
+    if (event.getStatus() == EventStatus.CANCELLED || event.getStatus() == EventStatus.COMPLETED)
+      throw new BusinessRuleException(
+          "TERMINAL_EVENT_NOT_EDITABLE", "Completed or cancelled events cannot be edited");
   }
 
   private static String normalize(String s) {

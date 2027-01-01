@@ -3,7 +3,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
 import { ActivatedRoute, RouterLink } from "@angular/router";
 import { forkJoin } from "rxjs";
 import { ApiErrorService } from "../../core/http/api-error.service";
-import { ApiError, PageResponse } from "../../core/models/api.models";
+import { ApiError } from "../../core/models/api.models";
 import {
   InventoryAdjustmentType,
   InventoryLot,
@@ -93,10 +93,7 @@ import { FormFeedbackDirective } from "../form-feedback.directive";
             </tr>
           </thead>
           <tbody>
-            @for (
-              transaction of transactions()?.content ?? [];
-              track transaction.id
-            ) {
+            @for (transaction of transactions(); track transaction.id) {
               <tr>
                 <th scope="row">{{ transaction.transactionType }}</th>
                 <td>{{ transaction.quantity }}</td>
@@ -152,9 +149,7 @@ export class PantryInventoryDetailComponent implements OnInit {
   private readonly errors = inject(ApiErrorService);
   private readonly context = inject(OrganizationContextService);
   readonly lot = signal<InventoryLot | null>(null);
-  readonly transactions = signal<PageResponse<InventoryTransaction> | null>(
-    null,
-  );
+  readonly transactions = signal<InventoryTransaction[]>([]);
   readonly error = signal<ApiError | null>(null);
   organizationId = "";
   lotId = "";

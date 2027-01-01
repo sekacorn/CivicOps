@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import org.civicops.core.audit.AuditLog;
 import org.civicops.core.membership.dto.CreateMembershipRequest;
 import org.civicops.core.membership.dto.MembershipResponse;
 import org.civicops.core.organization.Organization;
@@ -21,12 +22,15 @@ public class OrganizationMembershipService {
   private final OrganizationService organizations;
   private final UserService users;
   private final Clock clock;
+  private final AuditLog audit;
 
   public OrganizationMembershipService(
       OrganizationMembershipRepository memberships,
       OrganizationService organizations,
       UserService users,
-      Clock clock) {
+      Clock clock,
+      AuditLog audit) {
+    this.audit = audit;
     this.memberships = memberships;
     this.organizations = organizations;
     this.users = users;
@@ -52,7 +56,9 @@ public class OrganizationMembershipService {
     }
     OrganizationMembership membership =
         new OrganizationMembership(organization, user, request.role(), Instant.now(clock));
-    return MembershipResponse.from(memberships.save(membership));
+    var created = MembershipResponse.from(memberships.save(membership));
+    audit.record(organizationId, AuditLog.Action.MEMBER_ADDED, created.id());
+    return created;
   }
 
   @Transactional(readOnly = true)

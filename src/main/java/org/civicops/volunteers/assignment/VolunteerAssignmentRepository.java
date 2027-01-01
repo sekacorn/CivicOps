@@ -14,6 +14,7 @@ public interface VolunteerAssignmentRepository
   Page<VolunteerAssignment> findByOrganizationIdAndShiftId(
       UUID orgId, UUID shiftId, Pageable pageable);
 
+  @EntityGraph(attributePaths = "shift")
   Page<VolunteerAssignment> findByOrganizationIdAndVolunteerId(
       UUID orgId, UUID volunteerId, Pageable pageable);
 

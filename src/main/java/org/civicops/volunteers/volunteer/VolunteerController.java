@@ -3,6 +3,7 @@ package org.civicops.volunteers.volunteer;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.util.List;
 import java.util.UUID;
 import org.civicops.volunteers.security.VolunteerAccessService;
 import org.civicops.volunteers.support.VolunteerPageables;
@@ -28,8 +29,25 @@ public class VolunteerController {
   @ResponseStatus(HttpStatus.CREATED)
   public VolunteerDetailResponse create(
       @PathVariable UUID organizationId, @Valid @RequestBody CreateVolunteerRequest r) {
-    access.requireManage(organizationId);
+    if (r.userId() != null) access.requireLink(organizationId);
+    else access.requireManage(organizationId);
     return service.create(organizationId, r);
+  }
+
+  @GetMapping("/linkable-members")
+  public List<LinkableMember> linkableMembers(@PathVariable UUID organizationId) {
+    access.requireLink(organizationId);
+    return service.linkableMembers(organizationId);
+  }
+
+  @PostMapping("/{volunteerId}/link")
+  @Operation(summary = "Link an unlinked volunteer to an active volunteer member")
+  public VolunteerDetailResponse link(
+      @PathVariable UUID organizationId,
+      @PathVariable UUID volunteerId,
+      @Valid @RequestBody LinkVolunteerRequest request) {
+    access.requireLink(organizationId);
+    return service.link(organizationId, volunteerId, request.userId());
   }
 
   @GetMapping
@@ -81,6 +99,6 @@ public class VolunteerController {
 
   @GetMapping("/me")
   public VolunteerDetailResponse me(@PathVariable UUID organizationId) {
-    return VolunteerDetailResponse.from(access.requireOwnVolunteer(organizationId));
+    return VolunteerDetailResponse.personal(access.requireOwnVolunteer(organizationId));
   }
 }

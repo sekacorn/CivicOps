@@ -8,6 +8,7 @@ public record VolunteerSummaryReport(
     LocalDate to,
     long activeVolunteers,
     BigDecimal approvedHours,
+    long pendingHourEntries,
     long upcomingShifts,
     long openOpportunities,
     long openShiftCapacity) {}

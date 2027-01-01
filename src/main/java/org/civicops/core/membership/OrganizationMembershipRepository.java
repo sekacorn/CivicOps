@@ -11,6 +11,8 @@ public interface OrganizationMembershipRepository
     extends JpaRepository<OrganizationMembership, UUID> {
   boolean existsByOrganizationIdAndUserId(UUID organizationId, UUID userId);
 
+  @Query(
+      "select m from OrganizationMembership m where m.organization.id=?1 and m.user.id=?2 and m.active=true and m.organization.active=true and m.user.active=true")
   Optional<OrganizationMembership> findByOrganizationIdAndUserIdAndActiveTrue(
       UUID organizationId, UUID userId);
 

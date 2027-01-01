@@ -21,7 +21,8 @@ public class EventRegistrationController {
   @GetMapping("/{registrationId}")
   public RegistrationDetailResponse detail(
       @PathVariable UUID organizationId, @PathVariable UUID registrationId) {
-    access.requireRegistrationRead(organizationId);
+    // The roster summary omits contact fields. Full details are for coordinators only.
+    access.requireManage(organizationId);
     return service.detail(organizationId, registrationId);
   }
 

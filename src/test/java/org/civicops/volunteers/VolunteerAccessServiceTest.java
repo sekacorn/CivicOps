@@ -8,6 +8,7 @@ import java.util.*;
 import org.civicops.core.membership.*;
 import org.civicops.core.security.*;
 import org.civicops.volunteers.security.VolunteerAccessService;
+import org.civicops.volunteers.volunteer.Volunteer;
 import org.civicops.volunteers.volunteer.VolunteerRepository;
 import org.junit.jupiter.api.*;
 import org.mockito.*;
@@ -35,6 +36,34 @@ class VolunteerAccessServiceTest {
   @AfterEach
   void close() throws Exception {
     mocks.close();
+  }
+
+  @Test
+  void accountLinkingRequiresTheOrganizationAdministrator() {
+    membership(Role.VOLUNTEER_COORDINATOR);
+    assertThatThrownBy(() -> access.requireLink(orgId)).isInstanceOf(AccessDeniedException.class);
+    membership(Role.ORG_ADMIN);
+    assertThatCode(() -> access.requireLink(orgId)).doesNotThrowAnyException();
+    assertThatThrownBy(() -> access.requireLink(UUID.randomUUID()))
+        .isInstanceOf(AccessDeniedException.class);
+  }
+
+  @Test
+  void selfServiceRequiresTheCurrentMemberAndTheirOwnLinkedProfile() {
+    UUID own = UUID.randomUUID();
+    membership(Role.VOLUNTEER);
+    assertThatThrownBy(() -> access.requireOwnOrManage(orgId, own))
+        .isInstanceOf(AccessDeniedException.class);
+    Volunteer linked = mock(Volunteer.class);
+    when(linked.getId()).thenReturn(own);
+    when(volunteers.findByOrganizationIdAndUserId(orgId, userId)).thenReturn(Optional.of(linked));
+    assertThatCode(() -> access.requireOwnOrManage(orgId, own)).doesNotThrowAnyException();
+    assertThatThrownBy(() -> access.requireOwnOrManage(orgId, UUID.randomUUID()))
+        .isInstanceOf(AccessDeniedException.class);
+    assertThatThrownBy(() -> access.requireManage(orgId)).isInstanceOf(AccessDeniedException.class);
+    membership(Role.VIEWER);
+    assertThatThrownBy(() -> access.requireOwnOrManage(orgId, own))
+        .isInstanceOf(AccessDeniedException.class);
   }
 
   @Test

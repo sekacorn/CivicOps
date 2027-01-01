@@ -21,6 +21,7 @@ export interface CurrentUser {
   email: string;
   active: boolean;
   emailVerified: boolean;
+  systemAdmin?: boolean;
   createdAt: string;
   updatedAt: string;
 }

@@ -3,6 +3,7 @@ import { inject, Injectable } from "@angular/core";
 import { API_BASE_URL } from "../../core/http/api-url";
 import { PageResponse } from "../../core/models/api.models";
 import {
+  LinkableMember,
   Opportunity,
   VolunteerAssignment,
   VolunteerDetail,
@@ -31,6 +32,17 @@ export class VolunteerApiService {
   }
   volunteer(org: string, id: string) {
     return this.http.get<VolunteerDetail>(`${this.org(org)}/volunteers/${id}`);
+  }
+  linkableMembers(org: string) {
+    return this.http.get<LinkableMember[]>(
+      `${this.org(org)}/volunteers/linkable-members`,
+    );
+  }
+  link(org: string, id: string, userId: string) {
+    return this.http.post<VolunteerDetail>(
+      `${this.org(org)}/volunteers/${id}/link`,
+      { userId },
+    );
   }
   createVolunteer(org: string, value: object) {
     return this.http.post<VolunteerDetail>(
@@ -61,9 +73,10 @@ export class VolunteerApiService {
       {},
     );
   }
-  shifts(org: string, opportunityId: string) {
+  shifts(org: string, opportunityId: string, page = 0) {
     return this.http.get<PageResponse<VolunteerShift>>(
       `${this.org(org)}/volunteer-opportunities/${opportunityId}/shifts`,
+      { params: { page, size: 20 } },
     );
   }
   createShift(org: string, opportunityId: string, value: object) {
@@ -78,10 +91,35 @@ export class VolunteerApiService {
       { volunteerId },
     );
   }
-  hours(org: string, status = "SUBMITTED") {
+  assignments(org: string, volunteerId: string, page = 0) {
+    return this.http.get<PageResponse<VolunteerAssignment>>(
+      `${this.org(org)}/volunteers/${volunteerId}/assignments`,
+      { params: { page, size: 20, sort: "createdAt,desc" } },
+    );
+  }
+  myAssignments(org: string, page = 0) {
+    return this.assignments(org, "me", page);
+  }
+  changeAssignment(
+    org: string,
+    id: string,
+    action: "cancel" | "check-in" | "check-out",
+  ) {
+    return this.http.post<VolunteerAssignment>(
+      `${this.org(org)}/volunteer-assignments/${id}/${action}`,
+      {},
+    );
+  }
+  myHours(org: string, page = 0) {
+    return this.http.get<PageResponse<VolunteerHour>>(
+      `${this.org(org)}/volunteers/me/hours`,
+      { params: { page, size: 20, sort: "serviceDate,desc" } },
+    );
+  }
+  hours(org: string, status = "SUBMITTED", page = 0) {
     return this.http.get<PageResponse<VolunteerHour>>(
       `${this.org(org)}/volunteer-hours`,
-      { params: { status } },
+      { params: { status, page, size: 20 } },
     );
   }
   submitHours(org: string, value: object) {

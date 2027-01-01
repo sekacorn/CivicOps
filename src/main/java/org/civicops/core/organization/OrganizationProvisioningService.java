@@ -1,6 +1,7 @@
 package org.civicops.core.organization;
 
 import java.util.UUID;
+import org.civicops.core.audit.AuditLog;
 import org.civicops.core.membership.OrganizationMembershipService;
 import org.civicops.core.membership.Role;
 import org.civicops.core.membership.dto.CreateMembershipRequest;
@@ -13,9 +14,13 @@ import org.springframework.transaction.annotation.Transactional;
 public class OrganizationProvisioningService {
   private final OrganizationService organizations;
   private final OrganizationMembershipService memberships;
+  private final AuditLog audit;
 
   public OrganizationProvisioningService(
-      OrganizationService organizations, OrganizationMembershipService memberships) {
+      OrganizationService organizations,
+      OrganizationMembershipService memberships,
+      AuditLog audit) {
+    this.audit = audit;
     this.organizations = organizations;
     this.memberships = memberships;
   }
@@ -23,6 +28,7 @@ public class OrganizationProvisioningService {
   @Transactional
   public OrganizationResponse createForUser(UUID userId, CreateOrganizationRequest request) {
     OrganizationResponse organization = organizations.create(request);
+    audit.record(null, AuditLog.Action.ORGANIZATION_CREATED, organization.id());
     memberships.create(organization.id(), new CreateMembershipRequest(userId, Role.ORG_ADMIN));
     return organization;
   }

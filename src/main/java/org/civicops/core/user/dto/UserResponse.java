@@ -11,6 +11,7 @@ public record UserResponse(
     String email,
     boolean active,
     boolean emailVerified,
+    boolean systemAdmin,
     Instant createdAt,
     Instant updatedAt) {
   public static UserResponse from(User user) {
@@ -21,6 +22,7 @@ public record UserResponse(
         user.getEmail(),
         user.isActive(),
         user.isEmailVerified(),
+        user.isSystemAdmin(),
         user.getCreatedAt(),
         user.getUpdatedAt());
   }

@@ -25,6 +25,11 @@ export interface VolunteerDetail extends VolunteerSummary {
   notes: string | null;
   updatedAt: string;
 }
+export interface LinkableMember {
+  userId: string;
+  firstName: string;
+  lastName: string;
+}
 export type OpportunityStatus =
   "DRAFT" | "OPEN" | "CLOSED" | "CANCELLED" | "COMPLETED";
 export interface Opportunity {
@@ -49,11 +54,14 @@ export interface VolunteerShift {
   capacity: number;
 }
 export type AssignmentStatus =
-  "REGISTERED" | "CANCELLED" | "CHECKED_IN" | "COMPLETED" | "NO_SHOW";
+  "REGISTERED" | "CANCELLED" | "CONFIRMED" | "ATTENDED" | "NO_SHOW";
 export interface VolunteerAssignment {
   id: string;
   volunteerId: string;
   shiftId: string;
+  shiftTitle: string;
+  shiftStartAt: string;
+  shiftEndAt: string;
   status: AssignmentStatus;
   checkedInAt: string | null;
   checkedOutAt: string | null;
@@ -62,7 +70,9 @@ export type HourStatus = "SUBMITTED" | "APPROVED" | "REJECTED";
 export interface VolunteerHour {
   id: string;
   volunteerId: string;
+  volunteerName: string;
   assignmentId: string | null;
+  shiftTitle: string | null;
   serviceDate: string;
   hours: number;
   description: string | null;
@@ -76,6 +86,7 @@ export interface VolunteerReport {
   to: string;
   activeVolunteers: number;
   approvedHours: number;
+  pendingHourEntries: number;
   upcomingShifts: number;
   openOpportunities: number;
   openShiftCapacity: number;

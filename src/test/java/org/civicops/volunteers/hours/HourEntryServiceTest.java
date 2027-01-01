@@ -60,6 +60,33 @@ class HourEntryServiceTest {
   }
 
   @Test
+  void cancelledAssignmentsCannotBeSubmittedOrApproved() {
+    UUID orgId = UUID.randomUUID(),
+        volunteerId = UUID.randomUUID(),
+        assignmentId = UUID.randomUUID(),
+        entryId = UUID.randomUUID();
+    Volunteer v = volunteer(volunteerId, null);
+    VolunteerAssignment assignment = new VolunteerAssignment(null, v, null);
+    VolunteerHourEntry entry =
+        new VolunteerHourEntry(null, v, assignment, LocalDate.now(), BigDecimal.ONE, null);
+    when(volunteers.findByIdAndOrganizationId(volunteerId, orgId)).thenReturn(Optional.of(v));
+    when(assignments.findByIdAndOrganizationId(assignmentId, orgId))
+        .thenReturn(Optional.of(assignment));
+    when(hours.findByIdAndOrganizationId(entryId, orgId)).thenReturn(Optional.of(entry));
+    assignment.cancel();
+    var request =
+        new CreateHourEntryRequest(
+            volunteerId, assignmentId, LocalDate.now(), BigDecimal.ONE, null);
+    assertThatThrownBy(() -> service.submit(orgId, request))
+        .isInstanceOf(BusinessRuleException.class)
+        .hasMessageContaining("cancelled");
+    assertThatThrownBy(() -> service.approve(orgId, entryId, UUID.randomUUID()))
+        .isInstanceOf(BusinessRuleException.class)
+        .hasMessageContaining("cancelled");
+    verify(hours, never()).save(any());
+  }
+
+  @Test
   void linkedAssignmentMustBelongToSubmittedVolunteer() {
     UUID orgId = UUID.randomUUID(),
         volunteerId = UUID.randomUUID(),

@@ -49,6 +49,7 @@ public class HourEntryService {
       if (!a.getVolunteer().getId().equals(v.getId()))
         throw new BusinessRuleException(
             "ASSIGNMENT_VOLUNTEER_MISMATCH", "Hour entry assignment belongs to another volunteer");
+      a.requireEligibleForHours();
     }
     return HourEntryResponse.from(
         hours.save(
@@ -67,6 +68,7 @@ public class HourEntryService {
   public HourEntryResponse approve(UUID orgId, UUID id, UUID reviewerId) {
     VolunteerHourEntry h = require(orgId, id);
     preventSelf(h, reviewerId);
+    if (h.getAssignment() != null) h.getAssignment().requireEligibleForHours();
     h.approve(users.requireEntity(reviewerId), clock.instant());
     return HourEntryResponse.from(h);
   }

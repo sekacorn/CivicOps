@@ -18,4 +18,27 @@ public interface EventRecordRepository
 
   List<EventRecord> findByOrganizationIdAndStartDateTimeBetween(
       UUID orgId, java.time.Instant from, java.time.Instant to);
+
+  interface AttendanceCounts {
+    EventRecord getEvent();
+
+    long getSeated();
+
+    long getWaiting();
+  }
+
+  @Query(
+      """
+      select e as event,
+          sum(case when r.status in (REGISTERED, ATTENDED) then 1 else 0 end) as seated,
+          sum(case when r.status = WAITLISTED then 1 else 0 end) as waiting
+      from EventRecord e
+      left join EventRegistration r on r.event = e
+      where e.organization.id = :org and e.startDateTime >= :from and e.startDateTime < :until
+      group by e
+      """)
+  List<AttendanceCounts> attendanceCounts(
+      @Param("org") UUID org,
+      @Param("from") java.time.Instant from,
+      @Param("until") java.time.Instant until);
 }

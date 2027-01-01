@@ -88,6 +88,7 @@ import { AuthService } from "./auth.service";
           </button>
           <span role="status">{{ submitting() ? "Signing in…" : "" }}</span>
         </form>
+        <p><a routerLink="/recover">Forgot your password?</a></p>
         <a routerLink="/" fragment="privacy">Privacy &amp; access</a>
       </section>
     </main>

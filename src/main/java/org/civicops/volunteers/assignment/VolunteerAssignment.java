@@ -63,10 +63,17 @@ public class VolunteerAssignment extends BaseEntity {
   }
 
   public void cancel() {
-    if (status == AssignmentStatus.ATTENDED || status == AssignmentStatus.CANCELLED)
+    if (checkedInAt != null
+        || (status != AssignmentStatus.REGISTERED && status != AssignmentStatus.CONFIRMED))
       throw new BusinessRuleException(
           "INVALID_ASSIGNMENT_TRANSITION", "Assignment cannot be cancelled in its current status");
     status = AssignmentStatus.CANCELLED;
+  }
+
+  public void requireEligibleForHours() {
+    if (status == AssignmentStatus.CANCELLED || status == AssignmentStatus.NO_SHOW)
+      throw new BusinessRuleException(
+          "INELIGIBLE_ASSIGNMENT", "Hours cannot be linked to a cancelled or missed assignment");
   }
 
   public void checkIn(Instant now) {
@@ -78,7 +85,7 @@ public class VolunteerAssignment extends BaseEntity {
   }
 
   public void checkOut(Instant now) {
-    if (checkedInAt == null || checkedOutAt != null)
+    if (status != AssignmentStatus.CONFIRMED || checkedInAt == null || checkedOutAt != null)
       throw new BusinessRuleException(
           "INVALID_CHECK_OUT", "Assignment must be checked in and not already checked out");
     checkedOutAt = now;

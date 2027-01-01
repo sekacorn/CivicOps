@@ -2,6 +2,7 @@ package org.civicops.core.user;
 
 import java.util.Locale;
 import java.util.UUID;
+import org.civicops.core.audit.AuditLog;
 import org.civicops.core.user.dto.CreateUserRequest;
 import org.civicops.core.user.dto.UserResponse;
 import org.civicops.shared.exception.ConflictException;
@@ -15,7 +16,10 @@ public class UserService {
   private final UserRepository users;
   private final PasswordEncoder passwordEncoder;
 
-  public UserService(UserRepository users, PasswordEncoder passwordEncoder) {
+  private final AuditLog audit;
+
+  public UserService(UserRepository users, PasswordEncoder passwordEncoder, AuditLog audit) {
+    this.audit = audit;
     this.users = users;
     this.passwordEncoder = passwordEncoder;
   }
@@ -32,7 +36,9 @@ public class UserService {
             request.lastName().trim(),
             email,
             passwordEncoder.encode(request.password()));
-    return UserResponse.from(users.save(user));
+    UserResponse created = UserResponse.from(users.saveAndFlush(user));
+    audit.record(null, AuditLog.Action.ACCOUNT_CREATED, created.id());
+    return created;
   }
 
   @Transactional(readOnly = true)

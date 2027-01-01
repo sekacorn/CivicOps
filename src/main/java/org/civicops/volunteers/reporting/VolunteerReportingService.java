@@ -2,6 +2,7 @@ package org.civicops.volunteers.reporting;
 
 import java.time.*;
 import java.util.*;
+import org.civicops.volunteers.hours.HourEntryStatus;
 import org.civicops.volunteers.hours.VolunteerHourEntryRepository;
 import org.civicops.volunteers.opportunity.*;
 import org.civicops.volunteers.reporting.dto.VolunteerHoursTotal;
@@ -40,6 +41,7 @@ public class VolunteerReportingService {
         to,
         volunteers.countByOrganizationIdAndStatus(orgId, VolunteerStatus.ACTIVE),
         hours.approvedTotal(orgId, from, to),
+        hours.countByOrganizationIdAndStatus(orgId, HourEntryStatus.SUBMITTED),
         shifts.countByOrganizationIdAndStartAtAfter(orgId, clock.instant()),
         opportunities.countByOrganizationIdAndStatus(orgId, OpportunityStatus.OPEN),
         shifts.openCapacity(orgId, clock.instant()));

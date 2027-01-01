@@ -1,4 +1,13 @@
 spring:
+  mail:
+    properties:
+      mail.smtp:
+        starttls.enable: true
+        starttls.required: true
+        ssl.checkserveridentity: true
+        connectiontimeout: 5000
+        timeout: 5000
+        writetimeout: 5000
   application:
     name: civicops-api
   datasource:
@@ -13,6 +22,9 @@ spring:
     enabled: true
     locations: classpath:db/migration
 management:
+  health:
+    mail:
+      enabled: false
   endpoints:
     web:
       exposure:
@@ -27,6 +39,8 @@ springdoc:
   swagger-ui:
     path: /swagger-ui.html
 civicops:
+  audit:
+    retention-days: ${CIVICOPS_AUDIT_RETENTION_DAYS:365}
   grant-report:
     narrative-provider: ${CIVICOPS_GRANT_REPORT_NARRATIVE_PROVIDER:deterministic}
   security:

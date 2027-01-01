@@ -2,7 +2,7 @@
 
 ## Scope
 
-The Angular application is a strict TypeScript, standalone-component client for CivicOps `/api/v1`. Phase 15 established the production foundation and Grants. Phase 16.1 implements Grant Reporting, Volunteers, Events, and Donations. Phase 16.2 adds Cases, Equipment, and Facilities without duplicating backend authority. Phase 16.3 completes the remaining frontend domains: Scholarships, Food Pantry, and Board Management.
+The Angular application uses strict TypeScript and standalone components to access CivicOps `/api/v1`. It covers eleven program modules, role-specific dashboards, account and membership administration, audit history and a personal inbox. The API enforces permissions and owns business decisions.
 
 ## Structure
 
@@ -19,7 +19,9 @@ civicops-web/src/app
 │   └── components    async states, errors, pagination, status, and confirmation
 └── features
     ├── landing       public program overview, sign-in and privacy information
-    ├── dashboard     backend-derived grant portfolio metrics
+    ├── admin         account links, platform and member administration, audit
+    ├── dashboard     role-specific reports, personal work and grant metrics
+    ├── inbox         personal updates, read status and delivery preferences
     ├── grants        list, form, detail, lifecycle, expenses, and financial summary
     ├── grant-reporting templates, frozen evidence, review, finalization, exports
     ├── volunteers    profiles, opportunities, shifts, assignment, hours, reports
@@ -37,7 +39,11 @@ civicops-web/src/app
 
 The public landing page at `/` links to sign-in and to privacy information at `/#privacy`. The dashboard shortcut for a returning visitor still goes through the authentication guard. The root component provides a skip link and focuses the main content or target section after client-side navigation.
 
-`/login` is public. The application shell protects `/dashboard` and organization feature routes with `authGuard`. `organizationGuard` accepts an organization route only when both the active organization and active current-user membership are present. `grantManageGuard` hides grant-management pages from read-only roles. Organization routes are `/grants`, `/grant-reporting`, `/volunteers`, `/events`, `/donations`, `/cases`, `/equipment`, `/facilities`, `/scholarships`, `/food-pantry`, and `/board`, with resource detail children where the backend supports them. Case client detail is nested under `/cases/clients/:clientId`; reservation detail is nested under `/facilities/reservations/:reservationId`; Scholarship application/review/award details, Pantry household/inventory/distribution details, and Board meeting/member/motion details are lazy-loaded children. These guards improve navigation; Spring Security remains authoritative.
+The [route map](../civicops-web/src/app/app.routes.ts) exposes `/login`, `/recover` and `/complete/:purpose` publicly. The [account screen](../civicops-web/src/app/features/admin/account.component.ts) reads the one-time credential from the URL fragment, removes the fragment from the address bar and submits the token with the purpose. Keep these credentials out of browser storage and diagnostics.
+
+The application shell protects `/dashboard`, `/account`, `/platform` and organization routes with `authGuard`. A platform administrator can open `/platform` without joining a nonprofit. Under `/organizations/:organizationId`, `organizationGuard` checks the active organization and membership. The [administration guard](../civicops-web/src/app/features/admin/admin.guard.ts) checks the platform flag for the platform console and the selected membership’s `ORG_ADMIN` role for `/members`. Each console has a scoped audit view with action and UTC date filters. The org-specific `/inbox` links to authenticated program screens.
+
+Program routes include `/grants`, `/grant-reporting`, `/volunteers`, `/events`, `/donations`, `/cases`, `/equipment`, `/facilities`, `/scholarships`, `/food-pantry` and `/board`. Grant and event management guards restrict write screens. Case client detail is nested under `/cases/clients/:clientId` and reservation detail under `/facilities/reservations/:reservationId`. Scholarship, pantry and board detail routes load on demand.
 
 ## Authentication and refresh
 
@@ -45,50 +51,56 @@ The client stores tokens and the selected organization in session storage for th
 
 `AuthService` implements login, `/auth/me` bootstrap, refresh, backend logout, and authenticated state. `TokenStorageService` is the only code that reads or writes browser token storage. This encapsulates the current backend contract in which both tokens are returned to JavaScript.
 
-The functional HTTP interceptor attaches an access token only when a URL begins with the configured CivicOps API base path. Login, refresh, and logout are excluded. A module-level shared refresh observable provides single-flight behavior: the first eligible `401` starts refresh, concurrent failures wait for that result, and all retry with the replacement access token. A failed refresh clears tokens and organization state and redirects to login without recursively refreshing the refresh request.
+The [HTTP interceptor](../civicops-web/src/app/core/http/auth.interceptor.ts) attaches an access token only for the configured CivicOps API base path. It excludes login, refresh, logout, recovery and account link completion. The first eligible `401` starts a refresh. Concurrent failures wait and retry with the replacement token. If refresh fails, the client clears tokens and organization state and redirects to login. Password changes sign the user out. The API checks the session version on access and refresh, so restored accounts must sign in again.
 
 ## Organization context and authorization UX
 
-After authentication, `OrganizationContextService` loads `/organizations` and `/auth/me/memberships`. It validates the persisted organization against both responses, selects the first valid organization when necessary, exposes the selected membership and role as signals, and clears stale selections. The shell derives visible navigation from the backend role vocabulary. `ORG_ADMIN` receives broad navigation; narrower roles see only relevant areas. Hidden links never replace backend authorization.
+After authentication, `OrganizationContextService` loads `/organizations` and `/auth/me/memberships`. It validates the persisted organization against both responses, selects the first valid organization when necessary, exposes the selected membership and role as signals, and clears stale selections. The shell derives visible navigation from the role. Spring Security checks the current permissions on each protected request.
+
+[Dashboard reports](../civicops-web/src/app/features/dashboard/dashboard-reports.service.ts) depend on organization and role. The async pipe replaces previous subscriptions when those inputs change. Each card has independent loading, empty, failure and retry states. The dashboard uses authorized reports for seat availability, pending hours, pantry stock, overdue equipment and other program priorities. Volunteers, case workers and reviewers see counts from their own assignment endpoints. Grant portfolio metrics are limited to grant readers.
+
+The [inbox](../civicops-web/src/app/features/inbox/inbox.component.ts) receives paged notices with a kind, identifier, timestamp and read state. The client displays generic wording and loads the underlying record only through an authorized program route. Email alerts require opt-in, verified email and configured delivery. Preferences are per user and organization.
 
 ## API integration
 
-The project uses thin handwritten Angular services because the current feature scope is small and no generated client existed. Services share a configurable `API_BASE_URL`; development uses the Angular proxy and production uses Nginx same-origin proxying. This avoids a large generated DTO surface while keeping transport logic out of components.
+Program modules use handwritten Angular services. Administration and inbox components also use `HttpClient` directly. Both share a configurable `API_BASE_URL`. Development uses the Angular proxy and production uses Nginx same-origin proxying.
 
 `PageResponse<T>` exactly represents `content`, `page`, `size`, `totalElements`, `totalPages`, `first`, and `last`. `ApiError` represents `timestamp`, `status`, `code`, `message`, `path`, and `fieldErrors`. Central error handling preserves safe backend messages, provides safe fallbacks for 400/401/403/404/409/422/500, and maps field errors onto reactive form controls.
 
 ## Shared UI and feature pattern
 
-Small standalone components provide loading, empty, error, forbidden, status, and pagination presentation. Tables remain feature-owned so the project does not acquire an overly dynamic table framework. Feature components call typed services, store local async state in signals, use reactive forms for mutations, and reload authoritative backend summaries after changes.
+Standalone components provide loading, empty, error, forbidden, status and pagination views. Program forms use reactive controls. Account, administration and notification preferences use template-driven forms. Shared confirmation dialogs protect actions such as account suspension, member removal, registration cancellation and linking an existing profile.
 
-Grant amounts are formatted in the browser only for display. The UI never calculates authoritative balances or utilization: grant financial and portfolio summaries come from backend reporting endpoints.
+[Event detail](../civicops-web/src/app/features/events/event-detail.component.ts) reloads personal registration status and counts after changes. Staff use a paginated roster. Program managers have a read-only view. The API serializes seat changes and promotes existing waitlisted registrations in order.
 
-The same rule applies across Phase 16.1. Event capacity, waitlist promotion, attendance rates, volunteer capacity/hours, campaign totals, and donation totals are read back from backend DTOs. `null` Event capacity displays as `Unlimited`. Grant-report dates stay date-only strings; Event values remain timestamps. Currency pipes format numbers but never become a financial calculation source.
+[Volunteer work](../civicops-web/src/app/features/volunteers/volunteer-work.component.ts) uses personal assignments and hour history for linked volunteers. Coordinators can check attendance and review submitted hours. Staff and volunteers can select an eligible assignment or leave service hours unassigned. Only approved entries linked through assignment, shift, opportunity and event contribute to the corresponding grant evidence.
 
-Grant Reporting keeps `VERIFIED`, `MISSING`, `NOT_APPLICABLE`, and manual provenance distinct. Missing evidence is never rendered as zero. Finalized reports hide every mutation while preserving JSON and Markdown exports. Donation transactions have no edit/delete UI: reversal is an explicit confirmed operation that retains history. Donor and Volunteer tables consume summary DTOs; contact details are loaded only from authorized detail endpoints.
+The API supplies financial balances, utilization, capacity, attendance and totals. The client formats amounts for display, shows `null` event capacity as `Unlimited` and uses identifiers from API responses for links between modules. Grant reporting dates remain date-only strings. Event times are timestamps.
 
-Cross-module links are rendered only when backend DTOs expose identifiers: Grant details link to reports, Events link to Grants, Events display linked Donation Campaigns, and Event-backed Volunteer Opportunities retain their backend relationship. The client never manufactures an association.
+Grant Reporting distinguishes `VERIFIED`, `MISSING`, `NOT_APPLICABLE` and manual evidence. Finalized reports preserve JSON and Markdown exports and disable editing. Donation reversals require confirmation and retain transaction history. Donor and volunteer tables load summaries. Authorized detail requests supply contact information.
 
-Phase 16.2 follows the same contract-first pattern. Case collection rows consume privacy-safe summaries; Client PII, notes, and service history are requested only from authorized detail endpoints. `PROGRAM_MANAGER` receives aggregate Case summary and service reports without Client records, while `CASE_WORKER` remains constrained by backend assignment checks. Case assignment requires an explicit user ID because the backend does not expose an eligible-worker directory to non-administrators; the service validates organization membership and role. Notes and service records are append-only, tasks use explicit complete/cancel actions, and terminal Case transitions require confirmation.
+Case workers see their assigned cases. Program managers receive aggregate reports. The service validates the user ID, membership and role for assignments. Notes and service records are append-only, tasks use explicit complete or cancel actions and terminal case transitions require confirmation.
 
 Equipment collection and report DTOs omit borrower detail. Checkout and maintenance histories are requested only for `EQUIPMENT_MANAGER` or `ORG_ADMIN`. Checkout, check-in, mark-lost, retire, start-maintenance, and complete-maintenance remain explicit server-authorized commands. The client refreshes authoritative asset state after every command and displays 409/422 business errors instead of predicting availability from stale state.
 
-Facilities preserve each Facility's IANA timezone as scheduling authority. `datetime-local` reservation and blackout values pass through explicit timezone conversion helpers before API submission; stored instants are formatted in the Facility zone for display. Availability is checked before reservation submission as useful feedback, while operating hours, blackouts, overlap, and capacity remain backend decisions. General reservation summaries contain no requester contact fields. Request-capable users load their own navigable records from `/facility-reservations/me`; only `FACILITY_MANAGER` and `ORG_ADMIN` receive organization-wide private detail and approval actions. Reservation-to-Event links use only backend-supplied IDs and never mutate Event lifecycle.
+Facilities convert `datetime-local` values using each facility’s IANA time zone. The server checks operating hours, blackouts, overlap and capacity. Users load their requests from `/facility-reservations/me`. Only `FACILITY_MANAGER` and `ORG_ADMIN` receive organization-wide private details and approval controls. A reservation link leaves the event lifecycle unchanged.
 
-Phase 16.3 keeps that same contract-first stance. Scholarship screens expose program lists, status and academic-year filters, program lifecycle commands, applicant creation, application creation/detail, reviewer assignment, reviewer work queues, document metadata, selection actions, awards, and backend reports. Applicant contact fields, dates of birth, addresses, household income, private notes, and reviewer comments are kept out of collection and reviewer-safe views. `SCHOLARSHIP_MANAGER` and `ORG_ADMIN` receive management workflows; `SCHOLARSHIP_REVIEWER` receives only assigned review work; `PROGRAM_MANAGER` and `VIEWER` receive only safe summaries and reporting allowed by the backend. Scholarship deadline values are treated as date-only strings; the frontend does not convert them into browser-local instants.
+Scholarship managers assign reviewers and manage applications, document metadata, decisions and awards. Reviewers see only assigned work. Their review materials exclude applicant contact, financial and other private fields. Deadlines stay date-only strings.
 
-Food Pantry screens expose pantry locations, item catalog, inventory receipts, lot detail and ledger transactions, availability, adjustments, household records, distribution visits, completion/cancellation, and pantry reports. Inventory balances, expiration, low-stock, and FEFO allocation remain backend-authoritative. The UI distinguishes requested distribution items from lot-specific transaction history when the backend exposes it, and it refreshes inventory and reporting after mutations instead of deducting stock optimistically. Household contact detail is requested only on manager detail pages; read-only inventory and reporting pages do not initialize private household detail endpoints. Pantry expiration dates remain date-only values interpreted by the pantry's configured IANA timezone.
+Food Pantry separates household contact details from inventory and reporting views. After a distribution the client reloads inventory, lot transactions and reports. The server calculates stock, expiry and first-expiring-first-out allocation in the pantry’s configured time zone.
 
-Board screens expose member directories, member detail, committees, meetings, lifecycle commands, self-attendance for linked board members, quorum display, agenda items, motions, self-voting, minutes, resolutions, and governance reporting. `BOARD_MANAGER` and `ORG_ADMIN` receive governance administration; `BOARD_MEMBER` receives governance material, self-attendance, and own-vote actions; `PROGRAM_MANAGER` receives aggregate reporting where authorized. Member collection views omit contact detail, Board Member pages do not request manager-only vote ledgers or draft-only controls, and all vote eligibility, duplicate-vote prevention, quorum, and result calculations remain backend decisions.
+Board members can record attendance and vote on eligible motions. Managers review the vote ledger, edit draft minutes and approve them. The server checks quorum, prevents duplicate votes and calculates results. General member lists omit contact details.
 
 ## Accessibility and responsive behavior
 
-Phase 16.1, 16.2, and 16.3 use semantic headings, labelled reactive form controls, table headers, keyboard-native buttons and links, text-bearing status badges, visible focus styling, and an `alertdialog` with `aria-modal`, `aria-labelledby`, and `aria-describedby`. Wide tables scroll inside their containers. Feature grids collapse at tablet and mobile breakpoints, including the target 820px and 390px layouts, while desktop layouts target 1440px.
+Use semantic headings, labelled controls, table headers, native buttons and links, text status labels and visible focus. Shared confirmation dialogs use `alertdialog`, `aria-modal`, `aria-labelledby` and `aria-describedby`. Keep wide tables scrollable within their containers and verify narrow layouts with populated records.
 
 ## Development baseline
 
-`.nvmrc` pins Node 22 LTS. Angular 19 is intentionally retained; audit findings that require an Angular major upgrade are deferred to release hardening rather than addressed with `npm audit fix --force`.
+Use the Node 22 version in [`.nvmrc`](../civicops-web/.nvmrc) and the Angular 21 dependencies in [package.json](../civicops-web/package.json). Run `npm ci` to install from the lockfile.
 
 ## Testing
 
-Vitest runs Angular 19 tests through the Analog Angular Vite adapter and jsdom. Tests cover authentication and refresh, organization context/guards, standard API errors, API contracts for all Phase 16.1 through 16.3 modules, role-aware actions, privacy-safe donor/volunteer/Client/borrower/reservation/applicant/household/member views, Event waitlist and unlimited-capacity rendering, Facility timezone conversion, backend-authoritative reporting, Grant evidence semantics/finalized immutability, lazy route registration, and accessible confirmation behavior.
+Run `npm run lint`, `npm test` and `npm run build` from `civicops-web`. Vitest uses the Analog Angular Vite adapter and jsdom. Tests cover session handling, API contracts, guards, role-specific rendering, delayed dashboard responses, personal workflows and confirmations.
+
+`npm run test:a11y` checks the production build with synthetic responses. `npm run test:live` uses [Playwright workflows](../civicops-web/e2e-live) with real local services and writes synthetic data for two nonprofits. The latter exercises account and membership changes, scoped audit and inbox behavior, registration, grant evidence, financial reversals, restricted records, equipment, reservations, distribution and board votes. Review [accessibility checks](ACCESSIBILITY.md) and retain a record of fixture-dependent skips and manual follow-up.

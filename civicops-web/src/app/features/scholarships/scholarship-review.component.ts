@@ -24,7 +24,7 @@ import { FormFeedbackDirective } from "../form-feedback.directive";
     StatusBadgeComponent,
   ],
   template: `
-    <a class="back-link" [routerLink]="['..', '..']">Back to scholarships</a>
+    <a class="back-link" routerLink="../..">Back to scholarships</a>
     <cop-api-error [error]="error()" />
     <header class="page-header">
       <div>
@@ -36,39 +36,41 @@ import { FormFeedbackDirective } from "../form-feedback.directive";
         <cop-status-badge [status]="a.status" />
       }
     </header>
-    <section class="panel">
-      <h2>Application</h2>
-      <pre>{{ application() | json }}</pre>
-    </section>
-    <div class="actions">
-      <button class="button button--secondary" (click)="start()">
-        Start review
-      </button>
-    </div>
-    <form
-      copFormFeedback
-      class="panel form-grid"
-      [formGroup]="form"
-      (ngSubmit)="submit()"
-    >
-      <h2>Submit review</h2>
-      <label
-        >Score<input type="number" min="0" max="100" formControlName="score"
-      /></label>
-      <label
-        >Recommendation<select formControlName="recommendation">
-          @for (r of recommendations; track r) {
-            <option [value]="r">{{ r.replaceAll("_", " ") }}</option>
-          }
-        </select></label
+    @if (application()) {
+      <section class="panel">
+        <h2>Application</h2>
+        <pre>{{ application() | json }}</pre>
+      </section>
+      <div class="actions">
+        <button class="button button--secondary" (click)="start()">
+          Start review
+        </button>
+      </div>
+      <form
+        copFormFeedback
+        class="panel form-grid"
+        [formGroup]="form"
+        (ngSubmit)="submit()"
       >
-      <label class="wide"
-        >Comments<textarea formControlName="comments"></textarea>
-      </label>
-      <button class="button button--primary" [disabled]="form.invalid">
-        Submit review
-      </button>
-    </form>
+        <h2>Submit review</h2>
+        <label
+          >Score<input type="number" min="0" max="100" formControlName="score"
+        /></label>
+        <label
+          >Recommendation<select formControlName="recommendation">
+            @for (r of recommendations; track r) {
+              <option [value]="r">{{ r.replaceAll("_", " ") }}</option>
+            }
+          </select></label
+        >
+        <label class="wide"
+          >Comments<textarea formControlName="comments"></textarea>
+        </label>
+        <button class="button button--primary" [disabled]="form.invalid">
+          Submit review
+        </button>
+      </form>
+    }
   `,
   styles: `
     .actions {

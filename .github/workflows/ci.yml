@@ -21,6 +21,84 @@ jobs:
           path: target/bom.json
           if-no-files-found: error
           retention-days: 30
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: '22', cache: npm, cache-dependency-path: civicops-web/package-lock.json }
+      - name: Install live browser test dependencies
+        working-directory: civicops-web
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Run live browser workflows against PostgreSQL 16
+        working-directory: civicops-web
+        timeout-minutes: 20
+        shell: bash
+        env:
+          CIVICOPS_WEB_URL: http://127.0.0.1:4200
+          CIVICOPS_API_URL: http://127.0.0.1:8080/api/v1
+          CIVICOPS_SITE_URL: http://127.0.0.1:4200
+          CIVICOPS_DATABASE_URL: jdbc:postgresql://127.0.0.1:5432/civicops
+          CIVICOPS_DATABASE_USERNAME: civicops
+          CIVICOPS_BOOTSTRAP_EMAIL: platform-test@example.invalid
+          CIVICOPS_MAIL_FROM: no-reply@example.invalid
+          SPRING_MAIL_HOST: 127.0.0.1
+          SPRING_MAIL_PORT: '25219'
+          CIVICOPS_TEST_MAIL: 'true'
+        run: |
+          set -euo pipefail
+          umask 077
+          db_password=$(openssl rand -hex 24)
+          platform_password=$(openssl rand -hex 24)
+          jwt_secret=$(openssl rand -hex 32)
+          printf '::add-mask::%s\n' "$db_password" "$platform_password" "$jwt_secret"
+
+          db=$(POSTGRES_PASSWORD="$db_password" docker run --detach --rm \
+            --env POSTGRES_PASSWORD --env POSTGRES_USER=civicops --env POSTGRES_DB=civicops \
+            --publish 127.0.0.1:5432:5432 postgres:16-alpine)
+          cleanup() {
+            if [[ -n ${web_pid:-} ]]; then kill "$web_pid" || true; fi
+            if [[ -n ${api_pid:-} ]]; then kill "$api_pid" || true; fi
+            docker stop "$db" >/dev/null || true
+          }
+          trap cleanup EXIT
+          for attempt in {1..60}; do
+            if docker exec "$db" pg_isready -q -h 127.0.0.1 -U civicops -d civicops; then break; fi
+            if (( attempt == 60 )); then echo 'PostgreSQL did not start'; exit 1; fi
+            sleep 1
+          done
+
+          # Only the test's loopback SMTP sink runs without mandatory STARTTLS.
+          CIVICOPS_DATABASE_PASSWORD="$db_password" CIVICOPS_JWT_SECRET="$jwt_secret" \
+          CIVICOPS_BOOTSTRAP_PASSWORD="$platform_password" \
+            java -jar ../target/civicops-api-*.jar --server.address=127.0.0.1 --server.port=8080 \
+              --spring.mail.properties.mail.smtp.starttls.required=false >"$RUNNER_TEMP/api.log" 2>&1 &
+          api_pid=$!
+          # Resolve the proxy's localhost target on the API's IPv4 loopback interface.
+          NODE_OPTIONS=--dns-result-order=ipv4first ./node_modules/.bin/ng serve \
+            --host 127.0.0.1 --port 4200 --proxy-config proxy.conf.json >"$RUNNER_TEMP/web.log" 2>&1 &
+          web_pid=$!
+          for url in "$CIVICOPS_API_URL/health" "$CIVICOPS_WEB_URL/" "$CIVICOPS_WEB_URL/api/v1/health"; do
+            echo "Waiting for $url"
+            curl --fail --silent --retry-all-errors --retry 90 --retry-delay 1 \
+              --max-time 5 --retry-max-time 120 --output /dev/null "$url"
+          done
+
+          # Keep failure details (including one-time URLs) off the console and out of artifacts.
+          export PLAYWRIGHT_JSON_OUTPUT_FILE="$RUNNER_TEMP/live.json"
+          result=0
+          CIVICOPS_TEST_PLATFORM_PASSWORD="$platform_password" \
+            npm run test:live -- --forbid-only --trace=off --reporter=json \
+              >"$RUNNER_TEMP/live.log" 2>&1 || result=$?
+          node <<'NODE'
+          const {stats, suites} = require(process.env.PLAYWRIGHT_JSON_OUTPUT_FILE);
+          console.log('Live browser workflows', stats);
+          for (const suite of suites) {
+            for (const spec of suite.specs) {
+              if (!spec.ok) console.error('Failed live test', spec.file, spec.line);
+            }
+          }
+          if (!stats.expected || stats.skipped || stats.unexpected || stats.flaky) process.exitCode = 1;
+          NODE
+          exit "$result"
   frontend:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: civicops-web } }

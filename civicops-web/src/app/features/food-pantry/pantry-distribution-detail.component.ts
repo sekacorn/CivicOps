@@ -35,38 +35,40 @@ import { FormFeedbackDirective } from "../form-feedback.directive";
         </div>
         <cop-status-badge [status]="distribution.status" />
       </header>
-      <div class="actions">
-        <button class="button button--secondary" (click)="action('complete')">
-          Complete
-        </button>
-        <button class="button button--quiet" (click)="action('cancel')">
-          Cancel
-        </button>
-      </div>
-      <form
-        copFormFeedback
-        class="panel form-grid"
-        [formGroup]="itemForm"
-        (ngSubmit)="addItem()"
-      >
-        <h2>Add distributed item</h2>
-        <label
-          >Item<select formControlName="itemId">
-            <option value="">Select item</option>
-            @for (item of availability(); track item.itemId) {
-              <option [value]="item.itemId">
-                {{ item.itemName }} · {{ item.availableQuantity }}
-              </option>
-            }
-          </select></label
+      @if (distribution.status === "OPEN") {
+        <div class="actions">
+          <button class="button button--secondary" (click)="action('complete')">
+            Complete
+          </button>
+          <button class="button button--quiet" (click)="action('cancel')">
+            Cancel
+          </button>
+        </div>
+        <form
+          copFormFeedback
+          class="panel form-grid"
+          [formGroup]="itemForm"
+          (ngSubmit)="addItem()"
         >
-        <label
-          >Quantity<input type="number" min="1" formControlName="quantity"
-        /></label>
-        <button class="button button--primary" [disabled]="itemForm.invalid">
-          Add item
-        </button>
-      </form>
+          <h2>Add distributed item</h2>
+          <label
+            >Item<select formControlName="itemId">
+              <option value="">Select item</option>
+              @for (item of availability(); track item.itemId) {
+                <option [value]="item.itemId">
+                  {{ item.itemName }} · {{ item.availableQuantity }}
+                </option>
+              }
+            </select></label
+          >
+          <label
+            >Quantity<input type="number" min="1" formControlName="quantity"
+          /></label>
+          <button class="button button--primary" [disabled]="itemForm.invalid">
+            Add item
+          </button>
+        </form>
+      }
       <section
         class="panel table-wrap"
         tabindex="0"

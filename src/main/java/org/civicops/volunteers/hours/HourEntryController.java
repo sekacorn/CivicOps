@@ -73,6 +73,8 @@ public class HourEntryController {
       @PathVariable UUID organizationId,
       @PageableDefault(size = 20, sort = "serviceDate") Pageable p) {
     return service.forVolunteer(
-        organizationId, access.requireOwnVolunteer(organizationId).getId(), p);
+        organizationId,
+        access.requireOwnVolunteer(organizationId).getId(),
+        VolunteerPageables.allow(p, java.util.Set.of("serviceDate", "createdAt")));
   }
 }

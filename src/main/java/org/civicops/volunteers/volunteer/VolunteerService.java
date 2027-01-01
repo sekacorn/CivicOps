@@ -2,11 +2,13 @@ package org.civicops.volunteers.volunteer;
 
 import java.util.*;
 import java.util.stream.Collectors;
-import org.civicops.core.membership.OrganizationMembershipRepository;
+import org.civicops.core.membership.*;
 import org.civicops.core.organization.*;
 import org.civicops.core.user.*;
 import org.civicops.shared.exception.*;
+import org.civicops.volunteers.VolunteerLinked;
 import org.civicops.volunteers.volunteer.dto.*;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.*;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
@@ -16,18 +18,18 @@ import org.springframework.transaction.annotation.Transactional;
 public class VolunteerService {
   private final VolunteerRepository volunteers;
   private final OrganizationService organizations;
-  private final UserService users;
   private final OrganizationMembershipRepository memberships;
+  private final ApplicationEventPublisher events;
 
   public VolunteerService(
       VolunteerRepository v,
       OrganizationService o,
-      UserService u,
-      OrganizationMembershipRepository m) {
+      OrganizationMembershipRepository m,
+      ApplicationEventPublisher events) {
     volunteers = v;
     organizations = o;
-    users = u;
     memberships = m;
+    this.events = events;
   }
 
   @Transactional
@@ -38,14 +40,7 @@ public class VolunteerService {
           "DUPLICATE_VOLUNTEER_EMAIL",
           "A volunteer with this email already exists in the organization");
     Organization org = organizations.requireEntity(orgId);
-    User user = r.userId() == null ? null : users.requireEntity(r.userId());
-    if (user != null && !memberships.existsByOrganizationIdAndUserId(orgId, user.getId()))
-      throw new BusinessRuleException(
-          "USER_NOT_ORGANIZATION_MEMBER",
-          "A linked user must belong to the volunteer's organization");
-    if (user != null && volunteers.existsByOrganizationIdAndUserId(orgId, user.getId()))
-      throw new ConflictException(
-          "DUPLICATE_LINKED_USER", "This user already has a volunteer profile in the organization");
+    User user = r.userId() == null ? null : eligibleMember(orgId, r.userId());
     Set<String> skills =
         r.skills() == null
             ? Set.of()
@@ -73,7 +68,42 @@ public class VolunteerService {
             r.status() == null ? VolunteerStatus.APPLICANT : r.status(),
             r.startDate(),
             skills);
-    return VolunteerDetailResponse.from(volunteers.save(v));
+    var saved = volunteers.save(v);
+    if (user != null) events.publishEvent(new VolunteerLinked(orgId, saved.getId()));
+    return VolunteerDetailResponse.from(saved);
+  }
+
+  @Transactional(readOnly = true)
+  public List<LinkableMember> linkableMembers(UUID orgId) {
+    return volunteers.linkableMembers(orgId);
+  }
+
+  @Transactional
+  public VolunteerDetailResponse link(UUID orgId, UUID id, UUID userId) {
+    Volunteer v =
+        volunteers
+            .findForLink(id, orgId)
+            .orElseThrow(() -> new ResourceNotFoundException("Volunteer", id));
+    v.link(eligibleMember(orgId, userId));
+    events.publishEvent(new VolunteerLinked(orgId, id));
+    return VolunteerDetailResponse.from(v);
+  }
+
+  private User eligibleMember(UUID orgId, UUID userId) {
+    User member =
+        memberships
+            .findByOrganizationIdAndUserIdAndActiveTrue(orgId, userId)
+            .filter(m -> m.getRole() == Role.VOLUNTEER && m.getUser().isActive())
+            .map(OrganizationMembership::getUser)
+            .orElseThrow(
+                () ->
+                    new BusinessRuleException(
+                        "INELIGIBLE_VOLUNTEER_MEMBER",
+                        "Choose an active volunteer member of this organization"));
+    if (volunteers.existsByOrganizationIdAndUserId(orgId, userId))
+      throw new ConflictException(
+          "DUPLICATE_LINKED_USER", "This user already has a volunteer profile in the organization");
+    return member;
   }
 
   @Transactional(readOnly = true)
