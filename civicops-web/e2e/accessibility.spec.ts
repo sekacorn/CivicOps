@@ -218,6 +218,50 @@ test("dismissing an event confirmation restores keyboard focus", async ({
   await expect(trigger).toBeFocused();
 });
 
+test("inbox read actions describe their notice and preserve keyboard position", async ({
+  page,
+}) => {
+  await signIn(page);
+  const inbox = "/organizations/first/inbox";
+  await page.route("**/api/v1" + inbox + "?*", (route) =>
+    route.fulfill({
+      json: {
+        items: ["EVENT_CANCELLED", "WAITLIST_PROMOTED"].map((kind, id) => ({
+          id,
+          kind,
+          targetId: "event-" + id,
+          createdAt: "2030-05-01T12:00:00Z",
+          read: false,
+        })),
+        more: false,
+        preferences: { events: true, deadlines: true, email: false, emailAvailable: false },
+      },
+    }),
+  );
+  await page.route("**/api/v1" + inbox + "/0/read", (route) =>
+    route.fulfill({ status: 204 }),
+  );
+  await page.goto(inbox);
+  const buttons = page.getByRole("button", { name: "Mark as read" });
+  await expect(buttons).toHaveCount(2);
+  await expect(buttons.first()).toHaveAccessibleDescription(/cancelled.*2030/);
+  await expect(buttons.last()).toHaveAccessibleDescription(/seat opened.*2030/);
+  await checkPage(page);
+  await buttons.first().press("Enter");
+  await expect(buttons).toHaveCount(1);
+  await expect(page.getByRole("link", { name: /cancelled/ })).toBeFocused();
+
+  // Moving away before the reply must not pull focus back to the notice.
+  const preferences = page.getByLabel("Event cancellations and waitlist promotions");
+  await page.route("**/api/v1" + inbox + "/1/read", async (route) => {
+    await preferences.focus();
+    await route.fulfill({ status: 204 });
+  });
+  await buttons.press("Enter");
+  await expect(buttons).toHaveCount(0);
+  await expect(preferences).toBeFocused();
+});
+
 test("blocked browser storage still permits a temporary session", async ({
   page,
 }) => {

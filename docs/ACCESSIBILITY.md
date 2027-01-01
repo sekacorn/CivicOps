@@ -28,7 +28,9 @@ The [browser tests](../civicops-web/e2e/accessibility.spec.ts) serve the product
 
 ### Scope of the local review
 
-The axe checks use the `wcag2a`, `wcag2aa`, `wcag21a` and `wcag21aa` tags. The repeatable suite samples the home page, login and validation, signed-in dashboard, mobile menu and grant form. It also exercises a keyboard-only dialog and navigation in forced colors with reduced motion.
+The axe checks use the `wcag2a`, `wcag2aa`, `wcag21a` and `wcag21aa` tags. The repeatable suite samples the home page, login and validation, signed-in dashboard, mobile menu, grant form and populated inbox. It also exercises a keyboard-only dialog and navigation in forced colors with reduced motion.
+
+For the [inbox](../civicops-web/src/app/features/inbox/inbox.component.ts), the browser test checks that each **Mark as read** button describes its notice and timestamp. When a successful action removes the focused button, focus moves to the same notice’s link. If someone has already moved to another control, focus stays there. During manual review, listen for the correct description and the success message on two successive notices, then repeat with a slow connection and a failed request.
 
 A separate Chrome run used the production Angular build, Spring Boot and PostgreSQL 16 with a fictional administrator, grants and expenses. The sampled signed-in pages were the dashboard, eleven module entry pages, grant creation, grant detail and event creation. No violations were reported by those axe rules and no document-level horizontal overflow was observed at 320 CSS pixels. Many module lists were empty. This run did not exercise every permission, populated table, detail page, error condition or complete process. Inspect incomplete axe results manually.
 

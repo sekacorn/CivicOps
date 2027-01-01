@@ -26,6 +26,8 @@ These guides help nonprofits evaluate CivicOps. The project has no formal access
 | [Security and NIST CSF 2.0](docs/SECURITY.md) | Enrollment, HTTPS, access reviews, incident response and backup recovery |
 | [GDPR and the EU Cyber Resilience Act](docs/EU_READINESS.md) | Privacy notices, retention, rights requests, software distribution, security updates and reporting |
 
+The inbox keeps keyboard focus on the affected notice after marking it read. Run `npm run test:a11y` in `civicops-web` to exercise this and other browser checks. [Component review](.github/workflows/component-review.yml) supplements the release inventories with weekly advisory checks. Review warnings before distributing an update.
+
 ## Overview
 
 CivicOps is a modular monolith: one application with explicit domain boundaries, shared operational foundations, and a path to extraction only when operational needs justify it.
@@ -352,7 +354,7 @@ Swagger UI defines Bearer JWT authorization. Obtain an access token from `/api/v
 
 ### First administrator and mail setup
 
-1. Back up existing data before upgrading. Flyway V15–V17 add audit records, account lifecycle controls and the inbox. Test the upgrade and a restore in an isolated environment first.
+1. Back up existing data before upgrading. Flyway V15–V17 add audit records, account lifecycle controls and the inbox. V18 allows safe cleanup of expired refresh tokens. Set `CIVICOPS_EXPIRED_REFRESH_RETENTION_DAYS` to retain them for 0–90 days after expiry (default 0). Test the upgrade and a restore in an isolated environment first.
 2. To provision the **first platform administrator**, set `CIVICOPS_BOOTSTRAP_EMAIL` to a new address and `CIVICOPS_BOOTSTRAP_PASSWORD` to a unique secret of at least 12 characters and at most 72 UTF-8 bytes. Start the API, sign in and verify **Platform administration**. An existing public signup cannot be promoted by matching its email. Remove both variables and recreate the API container. Leave both unset for installations without a platform administrator.
 3. To enable account links, set `CIVICOPS_SITE_URL` to the public HTTPS origin and `CIVICOPS_MAIL_FROM` to an approved sender. Configure `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT` (587 by default in Compose), `SPRING_MAIL_USERNAME` and `SPRING_MAIL_PASSWORD`. Use an SMTP server that supports STARTTLS. Keep credentials in deployment secrets. Test actual delivery separately from API health. Without mail, the in-app inbox and signed-in password changes still work.
 4. Verify the administrator's email in **My account**. Have a second operator verify a separate account before granting platform access. Use **Members & audit** to invite staff or adjust roles. Members can accept an invitation with an existing account or create a new one. Invitations expire after 48 hours, verification links after one hour and reset links after 30 minutes. Request a fresh link after delivery failure.

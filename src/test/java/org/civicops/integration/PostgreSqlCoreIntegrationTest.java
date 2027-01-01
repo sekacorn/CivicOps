@@ -13,6 +13,7 @@ import org.civicops.core.admin.Administration;
 import org.civicops.core.audit.AuditLog;
 import org.civicops.core.notifications.Inbox;
 import org.civicops.core.security.CivicOpsPrincipal;
+import org.civicops.core.security.RefreshTokenRetention;
 import org.civicops.donations.campaign.*;
 import org.civicops.donations.campaign.dto.CreateCampaignRequest;
 import org.civicops.donations.donation.*;
@@ -92,6 +93,47 @@ class PostgreSqlCoreIntegrationTest {
   @Autowired Inbox inbox;
   @Autowired TransactionTemplate transactions;
   @Autowired org.civicops.core.admin.AccountLinks accountLinks;
+
+  @Test
+  @Transactional
+  void expiryCleanupNeverReactivatesARevokedTokenOrRemovesALiveSession() {
+    UUID user = UUID.randomUUID(), expired = UUID.randomUUID(), revoked = UUID.randomUUID();
+    insertUser(user, user + "@example.invalid");
+    jdbc.update(
+        """
+        insert into refresh_token(id, user_id, token_hash, expires_at)
+          values (?, ?, ?, now() - interval '1 minute'), (?, ?, ?, now() + interval '1 day')
+        """,
+        expired,
+        user,
+        UUID.randomUUID().toString(),
+        UUID.randomUUID(),
+        user,
+        UUID.randomUUID().toString());
+    jdbc.update(
+        """
+        insert into refresh_token(id, user_id, token_hash, expires_at, revoked_at,
+            replaced_by_token_id)
+          values (?, ?, ?, now() + interval '1 hour', now(), ?)
+        """,
+        revoked,
+        user,
+        UUID.randomUUID().toString(),
+        expired);
+    var retention = new RefreshTokenRetention(jdbc, Clock.systemUTC(), 0);
+    retention.prune();
+    retention.prune();
+    assertThat(jdbc.queryForList("select id from refresh_token where user_id=?", UUID.class, user))
+        .hasSize(2)
+        .doesNotContain(expired);
+    assertThat(
+            jdbc.queryForObject(
+                "select revoked_at is not null and replaced_by_token_id is null from refresh_token"
+                    + " where id=?",
+                Boolean.class,
+                revoked))
+        .isTrue();
+  }
 
   @Test
   @Transactional
@@ -393,7 +435,7 @@ class PostgreSqlCoreIntegrationTest {
     Integer migrations =
         jdbc.queryForObject(
             "SELECT COUNT(*) FROM flyway_schema_history WHERE success = true", Integer.class);
-    assertThat(migrations).isEqualTo(17);
+    assertThat(migrations).isEqualTo(18);
     assertThat(jdbc.queryForObject("SELECT to_regclass('public.refresh_token')", String.class))
         .isEqualTo("refresh_token");
     assertThat(jdbc.queryForObject("SELECT to_regclass('public.volunteer')", String.class))

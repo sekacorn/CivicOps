@@ -1,0 +1,48 @@
+name: Component inventory and advisory review
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '27 5 * * 2'
+permissions:
+  contents: read
+
+jobs:
+  dependencies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Inventory the checked out source without executing application code
+        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610
+        with:
+          path: .
+          format: cyclonedx-json
+          output-file: ${{ runner.temp }}/source.cdx.json
+          artifact-name: source.cdx.json
+          upload-artifact-retention: 30
+          upload-release-assets: false
+      - name: Verify inventory contains components
+        run: jq -e '.bomFormat == "CycloneDX" and (.components | length > 0)' "$RUNNER_TEMP/source.cdx.json"
+      - name: Compare inventory with published advisories
+        uses: anchore/scan-action@1638637db639e0ade3258b51db49a9a137574c3e
+        with:
+          sbom: ${{ runner.temp }}/source.cdx.json
+          output-format: json
+          output-file: ${{ runner.temp }}/advisories.json
+          fail-build: false
+      - name: Summarize findings for private triage
+        shell: bash
+        run: |
+          set -euo pipefail
+          file="$RUNNER_TEMP/advisories.json"
+          jq -e '.matches | type == "array"' "$file" >/dev/null
+          jq -r '"Advisory matches to review: " + (.matches | length | tostring)' "$file" >> "$GITHUB_STEP_SUMMARY"
+          urgent=$(jq '[.matches[] | select(.vulnerability.severity == "High" or .vulnerability.severity == "Critical")] | length' "$file")
+          if (( urgent > 0 )); then
+            echo "::warning::$urgent high or critical matches. Review applicability and remediation before distribution."
+          fi

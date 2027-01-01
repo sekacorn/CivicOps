@@ -62,3 +62,9 @@ Use [NIST's small-organization guide](https://csrc.nist.gov/pubs/sp/1300/final) 
 | Recover | Encrypt backups, restrict access and restore a copy into an isolated environment. Check record counts, permissions and recovery time against agreed targets. | Dated restore result and follow-up actions |
 
 Record the tested release, environment, reviewer, open findings and next review date. Repeat checks after significant changes. Use synthetic data in demonstrations and keep evidence containing operational details out of public repositories.
+
+### Release review
+
+The [source inventory workflow](../.github/workflows/component-review.yml) collects a CycloneDX SBOM without running application code and checks it against advisory data. Download the source inventory within 30 days and use `grype sbom:source.cdx.json` privately for details. A successful run can include warnings. Reconcile the inventory with the built API, client and container images.
+
+Assign a maintainer and deputy to review findings weekly and before each release. Record the affected version, exposure, owner, mitigation and next review date. Block promotion for unresolved unacceptable risk. Test migration and rollback on an isolated database, publish support dates and update instructions, and notify operators through a monitored channel. For active exploitation, follow the [separate incident and notification checks](EU_READINESS.md#release-and-incident-checklist).

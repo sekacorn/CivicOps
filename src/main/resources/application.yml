@@ -44,6 +44,7 @@ civicops:
   grant-report:
     narrative-provider: ${CIVICOPS_GRANT_REPORT_NARRATIVE_PROVIDER:deterministic}
   security:
+    expired-refresh-retention-days: ${CIVICOPS_EXPIRED_REFRESH_RETENTION_DAYS:0}
     jwt:
       secret: ${CIVICOPS_JWT_SECRET:}
       access-token-ttl: ${CIVICOPS_ACCESS_TOKEN_TTL:PT15M}

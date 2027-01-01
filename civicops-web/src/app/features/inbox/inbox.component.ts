@@ -37,6 +37,9 @@ interface Feed {
             <div>
               <h2>
                 <a
+                  #noticeLink
+                  [id]="'notice-title-' + item.id"
+                  [attr.aria-describedby]="'notice-time-' + item.id"
                   [routerLink]="
                     item.kind === 'GRANT_DEADLINE'
                       ? [scope, 'grants']
@@ -47,15 +50,24 @@ interface Feed {
                 >
               </h2>
               <p>
-                {{ item.createdAt | date: "medium" }} ·
+                <time
+                  [id]="'notice-time-' + item.id"
+                  [attr.datetime]="item.createdAt"
+                  >{{ item.createdAt | date: "medium" }}</time
+                >
+                ·
                 {{ item.read ? "Read" : "Unread" }}
               </p>
             </div>
             @if (!item.read) {
               <button
+                #markButton
                 class="button button--secondary"
+                [attr.aria-describedby]="
+                  'notice-title-' + item.id + ' notice-time-' + item.id
+                "
                 [disabled]="busy()"
-                (click)="read(item)"
+                (click)="read(item, markButton, noticeLink)"
               >
                 Mark as read
               </button>
@@ -194,11 +206,23 @@ export class InboxComponent {
       error: this.fail,
     });
   }
-  read(item: Notice) {
+  read(item: Notice, trigger?: HTMLButtonElement, link?: HTMLAnchorElement) {
     if (item.read) return;
+    this.message.set("");
     this.http.post(this.url + "/" + item.id + "/read", {}).subscribe({
       next: () => {
-        item.read = true;
+        // The button disappears on success. Preserve the user's place unless
+        // they moved on while the request was in flight.
+        if (trigger?.matches(":focus")) link?.focus();
+        this.feed.update(
+          (feed) =>
+            feed && {
+              ...feed,
+              items: feed.items.map((notice) =>
+                notice.id === item.id ? { ...notice, read: true } : notice,
+              ),
+            },
+        );
         this.message.set("Marked as read.");
         this.failure.set("");
       },
