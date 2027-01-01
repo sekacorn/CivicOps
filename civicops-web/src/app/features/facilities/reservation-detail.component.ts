@@ -10,10 +10,12 @@ import { AsyncStateComponent } from "../../shared/components/async-state.compone
 import { ConfirmationDialogComponent } from "../../shared/components/confirmation-dialog.component";
 import { StatusBadgeComponent } from "../../shared/components/status-badge.component";
 import { FacilityApiService } from "./facility-api.service";
+import { FormFeedbackDirective } from "../form-feedback.directive";
 
 @Component({
   selector: "cop-reservation-detail",
   imports: [
+    FormFeedbackDirective,
     ReactiveFormsModule,
     RouterLink,
     ApiErrorComponent,
@@ -79,7 +81,7 @@ import { FacilityApiService } from "./facility-api.service";
           <button class="button button--primary" (click)="action('approve')">
             Approve
           </button>
-          <form [formGroup]="reasonForm" (ngSubmit)="reject()">
+          <form copFormFeedback [formGroup]="reasonForm" (ngSubmit)="reject()">
             <label>Rejection reason<input formControlName="reason" /></label
             ><button
               class="button button--danger"

@@ -17,10 +17,12 @@ import { AsyncStateComponent } from "../../shared/components/async-state.compone
 import { PaginationComponent } from "../../shared/components/pagination.component";
 import { StatusBadgeComponent } from "../../shared/components/status-badge.component";
 import { ScholarshipApiService } from "./scholarship-api.service";
+import { FormFeedbackDirective } from "../form-feedback.directive";
 
 @Component({
   selector: "cop-scholarship-program-detail",
   imports: [
+    FormFeedbackDirective,
     ReactiveFormsModule,
     RouterLink,
     ApiErrorComponent,
@@ -92,6 +94,7 @@ import { ScholarshipApiService } from "./scholarship-api.service";
       }
       @if (canManage()) {
         <form
+          copFormFeedback
           class="panel form-grid"
           [formGroup]="applicationForm"
           (ngSubmit)="createApplication()"
@@ -164,14 +167,19 @@ import { ScholarshipApiService } from "./scholarship-api.service";
         />
       } @else if (applications()) {
         @let page = applications()!;
-        <section class="panel table-wrap">
-          <table>
+        <section
+          class="panel table-wrap"
+          tabindex="0"
+          role="region"
+          aria-label="Scholarship applications"
+        >
+          <table aria-label="Scholarship applications">
             <thead>
               <tr>
-                <th>Applicant</th>
-                <th>Status</th>
-                <th>Submitted</th>
-                <th>Eligible</th>
+                <th scope="col">Applicant</th>
+                <th scope="col">Status</th>
+                <th scope="col">Submitted</th>
+                <th scope="col">Eligible</th>
               </tr>
             </thead>
             <tbody>

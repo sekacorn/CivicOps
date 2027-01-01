@@ -24,10 +24,12 @@ interface LifecycleAction {
   endpoint: string;
   terminal?: boolean;
 }
+import { FormFeedbackDirective } from "../form-feedback.directive";
 
 @Component({
   selector: "cop-grant-detail",
   imports: [
+    FormFeedbackDirective,
     ReactiveFormsModule,
     RouterLink,
     ApiErrorComponent,
@@ -147,6 +149,7 @@ interface LifecycleAction {
               <button
                 class="button button--secondary"
                 type="button"
+                [attr.aria-expanded]="showExpenseForm()"
                 (click)="showExpenseForm.set(!showExpenseForm())"
               >
                 {{ showExpenseForm() ? "Cancel" : "Add expense" }}
@@ -155,6 +158,7 @@ interface LifecycleAction {
           </div>
           @if (showExpenseForm()) {
             <form
+              copFormFeedback
               class="expense-form"
               [formGroup]="expenseForm"
               (ngSubmit)="addExpense()"
@@ -203,15 +207,20 @@ interface LifecycleAction {
             />
           } @else {
             @if (expenses(); as page) {
-              <div class="table-wrap">
-                <table>
+              <div
+                class="table-wrap"
+                tabindex="0"
+                role="region"
+                aria-label="Grant expenses"
+              >
+                <table aria-label="Grant expenses">
                   <thead>
                     <tr>
-                      <th>Date</th>
-                      <th>Category</th>
-                      <th>Description</th>
-                      <th>Vendor</th>
-                      <th class="number">Amount</th>
+                      <th scope="col">Date</th>
+                      <th scope="col">Category</th>
+                      <th scope="col">Description</th>
+                      <th scope="col">Vendor</th>
+                      <th scope="col" class="number">Amount</th>
                     </tr>
                   </thead>
                   <tbody>

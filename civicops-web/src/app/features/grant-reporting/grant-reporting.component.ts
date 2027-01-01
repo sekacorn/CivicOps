@@ -16,10 +16,12 @@ import { PaginationComponent } from "../../shared/components/pagination.componen
 import { StatusBadgeComponent } from "../../shared/components/status-badge.component";
 import { GrantApiService } from "../grants/grant-api.service";
 import { GrantReportingApiService } from "./grant-reporting-api.service";
+import { FormFeedbackDirective } from "../form-feedback.directive";
 
 @Component({
   selector: "cop-grant-reporting",
   imports: [
+    FormFeedbackDirective,
     ReactiveFormsModule,
     RouterLink,
     ApiErrorComponent,
@@ -43,6 +45,7 @@ import { GrantReportingApiService } from "./grant-reporting-api.service";
             <button
               class="button button--secondary"
               type="button"
+              [attr.aria-expanded]="showTemplate()"
               (click)="showTemplate.set(!showTemplate())"
             >
               New template
@@ -50,7 +53,11 @@ import { GrantReportingApiService } from "./grant-reporting-api.service";
           }
         </div>
         @if (showTemplate()) {
-          <form [formGroup]="templateForm" (ngSubmit)="createTemplate()">
+          <form
+            copFormFeedback
+            [formGroup]="templateForm"
+            (ngSubmit)="createTemplate()"
+          >
             <label>Name<input formControlName="name" /></label
             ><label
               >Description<textarea
@@ -82,6 +89,7 @@ import { GrantReportingApiService } from "./grant-reporting-api.service";
             <button
               class="button button--secondary"
               type="button"
+              [attr.aria-expanded]="showReport()"
               (click)="showReport.set(!showReport())"
             >
               Create report
@@ -89,7 +97,11 @@ import { GrantReportingApiService } from "./grant-reporting-api.service";
           }
         </div>
         @if (showReport()) {
-          <form [formGroup]="reportForm" (ngSubmit)="createReport()">
+          <form
+            copFormFeedback
+            [formGroup]="reportForm"
+            (ngSubmit)="createReport()"
+          >
             <label
               >Grant<select formControlName="grantId">
                 @for (grant of grants(); track grant.id) {
@@ -181,7 +193,6 @@ import { GrantReportingApiService } from "./grant-reporting-api.service";
       gap: 0.2rem;
       padding: 0.85rem 0;
       border-bottom: 1px solid var(--line);
-      text-decoration: none;
     }
     .items span {
       color: var(--ink-muted);
@@ -318,12 +329,12 @@ export class GrantReportingComponent implements OnInit {
       });
   }
   createReport() {
+    const end = this.reportForm.controls.reportingPeriodEnd;
+    if (end.hasError("dateRange")) end.updateValueAndValidity();
     if (this.reportForm.invalid) return;
     const v = this.reportForm.getRawValue();
     if (v.reportingPeriodEnd < v.reportingPeriodStart) {
-      this.reportForm.controls.reportingPeriodEnd.setErrors({
-        dateRange: true,
-      });
+      end.setErrors({ dateRange: true });
       return;
     }
     this.api

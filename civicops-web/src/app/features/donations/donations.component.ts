@@ -20,10 +20,12 @@ import { ApiErrorComponent } from "../../shared/components/api-error.component";
 import { PaginationComponent } from "../../shared/components/pagination.component";
 import { StatusBadgeComponent } from "../../shared/components/status-badge.component";
 import { DonationApiService } from "./donation-api.service";
+import { FormFeedbackDirective } from "../form-feedback.directive";
 
 @Component({
   selector: "cop-donations",
   imports: [
+    FormFeedbackDirective,
     CurrencyPipe,
     ReactiveFormsModule,
     RouterLink,
@@ -45,16 +47,19 @@ import { DonationApiService } from "./donation-api.service";
         <div class="actions">
           <button
             class="button button--secondary"
+            [attr.aria-expanded]="showDonor()"
             (click)="showDonor.set(!showDonor())"
           >
             New donor</button
           ><button
             class="button button--secondary"
+            [attr.aria-expanded]="showCampaign()"
             (click)="showCampaign.set(!showCampaign())"
           >
             New campaign</button
           ><button
             class="button button--primary"
+            [attr.aria-expanded]="showDonation()"
             (click)="showDonation.set(!showDonation())"
           >
             Record donation
@@ -87,6 +92,7 @@ import { DonationApiService } from "./donation-api.service";
     }
     @if (showDonor()) {
       <form
+        copFormFeedback
         class="panel form-grid"
         [formGroup]="donorForm"
         (ngSubmit)="createDonor()"
@@ -117,6 +123,7 @@ import { DonationApiService } from "./donation-api.service";
     }
     @if (showCampaign()) {
       <form
+        copFormFeedback
         class="panel form-grid"
         [formGroup]="campaignForm"
         (ngSubmit)="createCampaign()"
@@ -139,6 +146,7 @@ import { DonationApiService } from "./donation-api.service";
     }
     @if (showDonation()) {
       <form
+        copFormFeedback
         class="panel form-grid"
         [formGroup]="donationForm"
         (ngSubmit)="createDonation()"
@@ -204,13 +212,18 @@ import { DonationApiService } from "./donation-api.service";
       <section class="panel">
         <h2>Donor directory</h2>
         <p class="privacy-note">This list uses privacy-safe donor summaries.</p>
-        <div class="table-wrap">
-          <table>
+        <div
+          class="table-wrap"
+          tabindex="0"
+          role="region"
+          aria-label="Donor directory"
+        >
+          <table aria-label="Donor directory">
             <thead>
               <tr>
-                <th>Display name</th>
-                <th>Type</th>
-                <th>Preferences</th>
+                <th scope="col">Display name</th>
+                <th scope="col">Type</th>
+                <th scope="col">Preferences</th>
               </tr>
             </thead>
             <tbody>
@@ -264,6 +277,7 @@ import { DonationApiService } from "./donation-api.service";
           />
         </div>
         <form
+          copFormFeedback
           class="form-grid"
           [formGroup]="donorEditForm"
           (ngSubmit)="updateDonor(d.id)"
@@ -290,15 +304,15 @@ import { DonationApiService } from "./donation-api.service";
     }
     <section class="panel donations">
       <h2>Transactions</h2>
-      <div class="table-wrap">
-        <table>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Donations">
+        <table aria-label="Donations">
           <thead>
             <tr>
-              <th>Date</th>
-              <th>Amount</th>
-              <th>Method</th>
-              <th>Designation</th>
-              <th>Status</th>
+              <th scope="col">Date</th>
+              <th scope="col">Amount</th>
+              <th scope="col">Method</th>
+              <th scope="col">Designation</th>
+              <th scope="col">Status</th>
             </tr>
           </thead>
           <tbody>
@@ -326,13 +340,18 @@ import { DonationApiService } from "./donation-api.service";
     @if (paymentTotals().length) {
       <section class="panel donations">
         <h2>By payment method</h2>
-        <div class="table-wrap">
-          <table>
+        <div
+          class="table-wrap"
+          tabindex="0"
+          role="region"
+          aria-label="Donations by payment method"
+        >
+          <table aria-label="Donations by payment method">
             <thead>
               <tr>
-                <th>Method</th>
-                <th>Transactions</th>
-                <th>Amount</th>
+                <th scope="col">Method</th>
+                <th scope="col">Transactions</th>
+                <th scope="col">Amount</th>
               </tr>
             </thead>
             <tbody>

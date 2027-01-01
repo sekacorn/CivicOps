@@ -14,10 +14,12 @@ import { OrganizationContextService } from "../../core/organization/organization
 import { ConfirmationDialogComponent } from "../../shared/components/confirmation-dialog.component";
 import { StatusBadgeComponent } from "../../shared/components/status-badge.component";
 import { EventApiService } from "./event-api.service";
+import { FormFeedbackDirective } from "../form-feedback.directive";
 
 @Component({
   selector: "cop-event-detail",
   imports: [
+    FormFeedbackDirective,
     ReactiveFormsModule,
     RouterLink,
     ApiErrorComponent,
@@ -122,7 +124,11 @@ import { EventApiService } from "./event-api.service";
       @if (canManage() && e.status === "REGISTRATION_OPEN") {
         <section class="panel">
           <h2>Register attendee</h2>
-          <form [formGroup]="registrationForm" (ngSubmit)="register()">
+          <form
+            copFormFeedback
+            [formGroup]="registrationForm"
+            (ngSubmit)="register()"
+          >
             <label>Name<input formControlName="attendeeName" /></label
             ><label
               >Email<input
@@ -150,14 +156,19 @@ import { EventApiService } from "./event-api.service";
     @if (canReadRegistrations()) {
       <section class="panel registrations">
         <h2>Registrations</h2>
-        <div class="table-wrap">
-          <table>
+        <div
+          class="table-wrap"
+          tabindex="0"
+          role="region"
+          aria-label="Event registrations"
+        >
+          <table aria-label="Event registrations">
             <thead>
               <tr>
-                <th>Attendee</th>
-                <th>Status</th>
-                <th>Registered</th>
-                <th>Attendance</th>
+                <th scope="col">Attendee</th>
+                <th scope="col">Status</th>
+                <th scope="col">Registered</th>
+                <th scope="col">Attendance</th>
               </tr>
             </thead>
             <tbody>
@@ -171,11 +182,15 @@ import { EventApiService } from "./event-api.service";
                       @if (r.status === "REGISTERED") {
                         <button
                           class="button button--secondary"
+                          [attr.aria-label]="'Check in ' + r.attendeeName"
                           (click)="registrationAction(r.id, 'check-in')"
                         >
                           Check in</button
                         ><button
                           class="button button--danger"
+                          [attr.aria-label]="
+                            'Cancel registration for ' + r.attendeeName
+                          "
                           (click)="registrationAction(r.id, 'cancel')"
                         >
                           Cancel
@@ -184,6 +199,7 @@ import { EventApiService } from "./event-api.service";
                       @if (r.status === "ATTENDED") {
                         <button
                           class="button button--secondary"
+                          [attr.aria-label]="'Check out ' + r.attendeeName"
                           (click)="registrationAction(r.id, 'check-out')"
                         >
                           Check out

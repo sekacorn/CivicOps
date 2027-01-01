@@ -10,10 +10,12 @@ import {
 import { ApiErrorComponent } from "../../shared/components/api-error.component";
 import { StatusBadgeComponent } from "../../shared/components/status-badge.component";
 import { FoodPantryApiService } from "./food-pantry-api.service";
+import { FormFeedbackDirective } from "../form-feedback.directive";
 
 @Component({
   selector: "cop-pantry-distribution-detail",
   imports: [
+    FormFeedbackDirective,
     ReactiveFormsModule,
     RouterLink,
     ApiErrorComponent,
@@ -42,6 +44,7 @@ import { FoodPantryApiService } from "./food-pantry-api.service";
         </button>
       </div>
       <form
+        copFormFeedback
         class="panel form-grid"
         [formGroup]="itemForm"
         (ngSubmit)="addItem()"
@@ -64,12 +67,17 @@ import { FoodPantryApiService } from "./food-pantry-api.service";
           Add item
         </button>
       </form>
-      <section class="panel table-wrap">
-        <table>
+      <section
+        class="panel table-wrap"
+        tabindex="0"
+        role="region"
+        aria-label="Distribution items"
+      >
+        <table aria-label="Distribution items">
           <thead>
             <tr>
-              <th>Item</th>
-              <th>Quantity</th>
+              <th scope="col">Item</th>
+              <th scope="col">Quantity</th>
             </tr>
           </thead>
           <tbody>

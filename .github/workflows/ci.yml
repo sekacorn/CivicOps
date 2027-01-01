@@ -2,20 +2,56 @@ name: CivicOps CI
 on:
   push:
   pull_request:
+permissions:
+  contents: read
 jobs:
   backend:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with: { distribution: temurin, java-version: '21', cache: maven }
       - run: mvn --batch-mode verify
+      - name: Generate API CycloneDX inventory
+        run: mvn --batch-mode org.cyclonedx:cyclonedx-maven-plugin:2.9.1:makeBom -DoutputFormat=json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: civicops-api-sbom
+          path: target/bom.json
+          if-no-files-found: error
+          retention-days: 30
   frontend:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: civicops-web } }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: '22', cache: npm, cache-dependency-path: civicops-web/package-lock.json }
       - run: npm ci
+      - run: npm run lint
+      - run: npm test
       - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:a11y
+      - name: Generate and check web CycloneDX inventory
+        run: |
+          # Keep the full lockfile inventory. Omitting dev packages can also omit Angular peers.
+          npm sbom --sbom-format=cyclonedx --package-lock-only > sbom.cdx.json
+          node <<'NODE'
+          const { components } = require('./sbom.cdx.json');
+          const { dependencies, devDependencies } = require('./package.json');
+          const { packages } = require('./package-lock.json');
+          const present = new Set(components.map(c => [c.group, c.name].filter(Boolean).join('/') + '@' + c.version));
+          for (const name of Object.keys({ ...dependencies, ...devDependencies })) {
+            const id = name + '@' + packages['node_modules/' + name].version;
+            if (!present.has(id)) throw new Error('Missing direct dependency in SBOM: ' + id);
+          }
+          NODE
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: civicops-web-sbom
+          path: civicops-web/sbom.cdx.json
+          if-no-files-found: error
+          retention-days: 30

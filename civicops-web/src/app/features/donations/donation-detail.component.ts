@@ -9,10 +9,12 @@ import { ApiErrorComponent } from "../../shared/components/api-error.component";
 import { ConfirmationDialogComponent } from "../../shared/components/confirmation-dialog.component";
 import { StatusBadgeComponent } from "../../shared/components/status-badge.component";
 import { DonationApiService } from "./donation-api.service";
+import { FormFeedbackDirective } from "../form-feedback.directive";
 
 @Component({
   selector: "cop-donation-detail",
   imports: [
+    FormFeedbackDirective,
     CurrencyPipe,
     ReactiveFormsModule,
     RouterLink,
@@ -66,7 +68,7 @@ import { DonationApiService } from "./donation-api.service";
         </div>
       </dl>
       @if (d.status === "RECORDED") {
-        <form [formGroup]="form" (ngSubmit)="confirm.set(true)">
+        <form copFormFeedback [formGroup]="form" (ngSubmit)="confirm.set(true)">
           <label
             >Reversal reason<textarea
               formControlName="reason"

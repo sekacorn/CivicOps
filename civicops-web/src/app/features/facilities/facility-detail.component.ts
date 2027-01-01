@@ -34,10 +34,12 @@ const DAYS: DayOfWeek[] = [
   "SATURDAY",
   "SUNDAY",
 ];
+import { FormFeedbackDirective } from "../form-feedback.directive";
 
 @Component({
   selector: "cop-facility-detail",
   imports: [
+    FormFeedbackDirective,
     ReactiveFormsModule,
     RouterLink,
     ApiErrorComponent,
@@ -63,6 +65,7 @@ const DAYS: DayOfWeek[] = [
         <h2>Spaces</h2>
         @if (canManage()) {
           <form
+            copFormFeedback
             class="space-form"
             [formGroup]="spaceForm"
             (ngSubmit)="createSpace()"
@@ -87,14 +90,19 @@ const DAYS: DayOfWeek[] = [
             </button>
           </form>
         }
-        <div class="table-wrap">
-          <table>
+        <div
+          class="table-wrap"
+          tabindex="0"
+          role="region"
+          aria-label="Facility spaces"
+        >
+          <table aria-label="Facility spaces">
             <thead>
               <tr>
-                <th>Space</th>
-                <th>Capacity</th>
-                <th>Reservable</th>
-                <th>Status</th>
+                <th scope="col">Space</th>
+                <th scope="col">Capacity</th>
+                <th scope="col">Reservable</th>
+                <th scope="col">Status</th>
               </tr>
             </thead>
             <tbody>
@@ -130,7 +138,11 @@ const DAYS: DayOfWeek[] = [
         </p>
         <div class="hours">
           @for (row of hoursRows(); track row.dayOfWeek) {
-            <div class="hours-row">
+            <div
+              class="hours-row"
+              role="group"
+              [attr.aria-label]="label(row.dayOfWeek)"
+            >
               <strong>{{ label(row.dayOfWeek) }}</strong
               ><label
                 >Open<input
@@ -168,6 +180,7 @@ const DAYS: DayOfWeek[] = [
         <h2>Blackouts</h2>
         @if (canManage()) {
           <form
+            copFormFeedback
             class="blackout-form"
             [formGroup]="blackoutForm"
             (ngSubmit)="createBlackout()"

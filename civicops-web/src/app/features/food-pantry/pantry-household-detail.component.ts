@@ -55,15 +55,20 @@ import { FoodPantryApiService } from "./food-pantry-api.service";
           <span>Notes</span><strong>{{ household.notes || "—" }}</strong>
         </div>
       </section>
-      <section class="panel table-wrap">
+      <section
+        class="panel table-wrap"
+        tabindex="0"
+        role="region"
+        aria-label="Household visits"
+      >
         <h2>Visits</h2>
-        <table>
+        <table aria-label="Household visits">
           <thead>
             <tr>
-              <th>Recipient</th>
-              <th>Date</th>
-              <th>Status</th>
-              <th>Size</th>
+              <th scope="col">Recipient</th>
+              <th scope="col">Date</th>
+              <th scope="col">Status</th>
+              <th scope="col">Size</th>
             </tr>
           </thead>
           <tbody>

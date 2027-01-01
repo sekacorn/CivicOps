@@ -21,10 +21,12 @@ import { PaginationComponent } from "../../shared/components/pagination.componen
 import { StatusBadgeComponent } from "../../shared/components/status-badge.component";
 import { FacilityApiService } from "./facility-api.service";
 import { facilityLocalToInstant } from "./facility-time";
+import { FormFeedbackDirective } from "../form-feedback.directive";
 
 @Component({
   selector: "cop-facility-list",
   imports: [
+    FormFeedbackDirective,
     ReactiveFormsModule,
     RouterLink,
     ApiErrorComponent,
@@ -44,6 +46,7 @@ import { facilityLocalToInstant } from "./facility-time";
       @if (canManage()) {
         <button
           class="button button--primary"
+          [attr.aria-expanded]="showFacility()"
           (click)="showFacility.set(!showFacility())"
         >
           New facility
@@ -77,6 +80,7 @@ import { facilityLocalToInstant } from "./facility-time";
     }
     @if (canManage() && showFacility()) {
       <form
+        copFormFeedback
         class="panel form-grid"
         [formGroup]="facilityForm"
         (ngSubmit)="createFacility()"
@@ -132,15 +136,20 @@ import { facilityLocalToInstant } from "./facility-time";
       />
     } @else if (facilities()) {
       @let p = facilities()!;
-      <section class="panel table-wrap">
-        <table>
+      <section
+        class="panel table-wrap"
+        tabindex="0"
+        role="region"
+        aria-label="Facilities"
+      >
+        <table aria-label="Facilities">
           <thead>
             <tr>
-              <th>Facility</th>
-              <th>Type</th>
-              <th>Location</th>
-              <th>Timezone</th>
-              <th>Status</th>
+              <th scope="col">Facility</th>
+              <th scope="col">Type</th>
+              <th scope="col">Location</th>
+              <th scope="col">Timezone</th>
+              <th scope="col">Status</th>
             </tr>
           </thead>
           <tbody>
@@ -175,6 +184,7 @@ import { facilityLocalToInstant } from "./facility-time";
       <div class="actions">
         <button
           class="button button--primary"
+          [attr.aria-expanded]="showReservation()"
           (click)="showReservation.set(!showReservation())"
         >
           Request reservation
@@ -182,6 +192,7 @@ import { facilityLocalToInstant } from "./facility-time";
       </div>
       @if (showReservation()) {
         <form
+          copFormFeedback
           class="panel form-grid"
           [formGroup]="reservationForm"
           (ngSubmit)="createReservation()"
@@ -242,14 +253,19 @@ import { facilityLocalToInstant } from "./facility-time";
         @if ((myReservations()?.content?.length ?? 0) === 0) {
           <p class="empty-state">You have no reservation requests.</p>
         } @else {
-          <div class="table-wrap">
-            <table>
+          <div
+            class="table-wrap"
+            tabindex="0"
+            role="region"
+            aria-label="My reservations"
+          >
+            <table aria-label="My reservations">
               <thead>
                 <tr>
-                  <th>Reservation</th>
-                  <th>Facility / space</th>
-                  <th>Starts</th>
-                  <th>Status</th>
+                  <th scope="col">Reservation</th>
+                  <th scope="col">Facility / space</th>
+                  <th scope="col">Starts</th>
+                  <th scope="col">Status</th>
                 </tr>
               </thead>
               <tbody>
@@ -285,15 +301,20 @@ import { facilityLocalToInstant } from "./facility-time";
           </select></label
         ><button class="button button--secondary">Apply</button>
       </form>
-      <div class="table-wrap">
-        <table>
+      <div
+        class="table-wrap"
+        tabindex="0"
+        role="region"
+        aria-label="Reservations"
+      >
+        <table aria-label="Reservations">
           <thead>
             <tr>
-              <th>Reservation</th>
-              <th>Facility / space</th>
-              <th>Starts</th>
-              <th>Status</th>
-              <th>Event</th>
+              <th scope="col">Reservation</th>
+              <th scope="col">Facility / space</th>
+              <th scope="col">Starts</th>
+              <th scope="col">Status</th>
+              <th scope="col">Event</th>
             </tr>
           </thead>
           <tbody>

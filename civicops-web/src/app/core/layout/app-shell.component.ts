@@ -1,4 +1,11 @@
-import { Component, computed, inject, signal } from "@angular/core";
+import {
+  Component,
+  computed,
+  ElementRef,
+  inject,
+  signal,
+  viewChild,
+} from "@angular/core";
 import {
   Router,
   RouterLink,
@@ -17,19 +24,25 @@ interface NavigationItem {
 
 @Component({
   selector: "cop-app-shell",
+  host: { "(keydown.escape)": "closeMenu()" },
   imports: [RouterLink, RouterLinkActive, RouterOutlet],
   template: `
     <div class="shell" [class.shell--menu-open]="menuOpen()">
       <header class="topbar">
         <button
+          #menuButton
           class="menu-button"
           type="button"
-          aria-label="Toggle navigation"
-          (click)="menuOpen.set(!menuOpen())"
+          aria-label="Navigation menu"
+          aria-controls="primary-navigation"
+          [attr.aria-expanded]="menuOpen()"
+          (click)="toggleMenu(primaryNav)"
         >
           ☰
         </button>
-        <a class="brand" routerLink="/dashboard"><span>CO</span>CivicOps</a>
+        <a class="brand" routerLink="/dashboard" (click)="menuOpen.set(false)"
+          ><span aria-hidden="true">CO</span>CivicOps</a
+        >
         <label class="organization-picker">
           <span>Organization</span>
           <select
@@ -56,19 +69,25 @@ interface NavigationItem {
           </button>
         </div>
       </header>
-      <aside class="sidebar" aria-label="Primary navigation">
-        <nav>
+      <div class="sidebar">
+        <nav #primaryNav id="primary-navigation" aria-label="Primary">
           <a
             routerLink="/dashboard"
+            ariaCurrentWhenActive="page"
+            (click)="menuOpen.set(false)"
             routerLinkActive="active"
             [routerLinkActiveOptions]="{ exact: true }"
             >Dashboard</a
           >
           @for (item of navigation(); track item.label) {
             @if (item.route; as route) {
-              <a [routerLink]="route" routerLinkActive="active">{{
-                item.label
-              }}</a>
+              <a
+                [routerLink]="route"
+                routerLinkActive="active"
+                ariaCurrentWhenActive="location"
+                (click)="menuOpen.set(false)"
+                >{{ item.label }}</a
+              >
             } @else {
               <span
                 class="future"
@@ -81,8 +100,8 @@ interface NavigationItem {
           }
         </nav>
         <p class="version">CivicOps 0.1.0</p>
-      </aside>
-      <main class="content">
+      </div>
+      <main class="content" id="main-content" tabindex="-1">
         <router-outlet />
       </main>
     </div>
@@ -91,12 +110,11 @@ interface NavigationItem {
     .shell {
       min-height: 100vh;
       display: grid;
-      grid-template: 4.25rem 1fr / 15rem 1fr;
+      grid-template: auto 1fr / 15rem minmax(0, 1fr);
     }
     .topbar {
       grid-column: 1 / -1;
-      position: sticky;
-      top: 0;
+      flex-wrap: wrap;
       z-index: 5;
       display: flex;
       align-items: center;
@@ -128,6 +146,7 @@ interface NavigationItem {
       display: grid;
       gap: 0.1rem;
       min-width: 14rem;
+      max-width: min(100%, 26rem);
       margin-right: auto;
     }
     .organization-picker span,
@@ -141,7 +160,7 @@ interface NavigationItem {
       padding: 0.35rem 2rem 0.35rem 0.55rem;
       color: white;
       background: #244c52;
-      border: 1px solid #527177;
+      border: 1px solid #b3cfca;
       border-radius: 0.4rem;
     }
     .user-menu {
@@ -151,6 +170,7 @@ interface NavigationItem {
     }
     .user-menu div {
       display: grid;
+      overflow-wrap: anywhere;
       text-align: right;
     }
     .menu-button {
@@ -162,8 +182,10 @@ interface NavigationItem {
     }
     .sidebar {
       position: sticky;
-      top: 4.25rem;
-      height: calc(100vh - 4.25rem);
+      top: 0;
+      align-self: start;
+      max-height: 100vh;
+      overflow-y: auto;
       display: flex;
       flex-direction: column;
       padding: 1.25rem 0.85rem;
@@ -189,12 +211,22 @@ interface NavigationItem {
       color: var(--brand-dark);
       background: var(--brand-soft);
     }
+    nav a.active {
+      box-shadow: inset 4px 0 var(--brand);
+      font-weight: 800;
+      text-decoration: underline;
+      text-underline-offset: 0.2em;
+    }
+    .topbar :focus-visible {
+      outline-color: white;
+      box-shadow: 0 0 0 3px var(--brand-dark);
+    }
     nav .future {
       opacity: 0.62;
       cursor: default;
     }
     .version {
-      margin: auto 0.85rem 0;
+      margin: 1.5rem 0.85rem 0;
       color: var(--ink-subtle);
       font-size: 0.75rem;
     }
@@ -204,29 +236,30 @@ interface NavigationItem {
     }
     @media (max-width: 960px) {
       .shell {
-        grid-template-columns: 1fr;
+        grid-template: auto auto 1fr / minmax(0, 1fr);
+      }
+      .content {
+        grid-row: 3;
       }
       .menu-button {
         display: block;
       }
       .sidebar {
-        position: fixed;
-        left: 0;
-        top: 4.25rem;
-        z-index: 4;
-        width: 15rem;
-        transform: translateX(-105%);
-        transition: transform 0.15s ease;
-        box-shadow: var(--shadow);
+        position: static;
+        display: none;
+        max-height: none;
       }
       .shell--menu-open .sidebar {
-        transform: translateX(0);
+        display: block;
+      }
+      nav {
+        grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
       }
       .user-menu div {
         display: none;
       }
     }
-    @media (max-width: 560px) {
+    @media (max-width: 730px) {
       .topbar {
         gap: 0.65rem;
         padding-inline: 0.75rem;
@@ -235,8 +268,10 @@ interface NavigationItem {
         font-size: 0;
       }
       .organization-picker {
+        order: 1;
         min-width: 0;
-        flex: 1;
+        flex: 1 0 100%;
+        max-width: none;
       }
       .organization-picker span {
         position: absolute;
@@ -246,6 +281,7 @@ interface NavigationItem {
       }
       .user-menu {
         gap: 0;
+        margin-left: auto;
       }
       .content {
         padding: 1.25rem 0.85rem;
@@ -352,7 +388,23 @@ export class AppShellComponent {
       : items.filter((item) => item.roles.includes(role));
   });
 
+  toggleMenu(nav: HTMLElement): void {
+    this.menuOpen.update((open) => !open);
+    if (this.menuOpen())
+      requestAnimationFrame(() => nav.querySelector("a")?.focus());
+  }
+
+  private readonly trigger =
+    viewChild.required<ElementRef<HTMLButtonElement>>("menuButton");
+
+  closeMenu(): void {
+    if (!this.menuOpen()) return;
+    this.menuOpen.set(false);
+    this.trigger().nativeElement.focus();
+  }
+
   switchOrganization(event: Event): void {
+    this.menuOpen.set(false);
     const organizationId = (event.target as HTMLSelectElement).value;
     this.organizations.select(organizationId);
     void this.router.navigateByUrl("/dashboard");

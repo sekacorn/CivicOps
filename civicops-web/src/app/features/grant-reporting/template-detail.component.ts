@@ -11,10 +11,11 @@ import {
 } from "../../core/models/grant-reporting.models";
 import { ApiErrorComponent } from "../../shared/components/api-error.component";
 import { GrantReportingApiService } from "./grant-reporting-api.service";
+import { FormFeedbackDirective } from "../form-feedback.directive";
 
 @Component({
   selector: "cop-template-detail",
-  imports: [ReactiveFormsModule, ApiErrorComponent],
+  imports: [FormFeedbackDirective, ReactiveFormsModule, ApiErrorComponent],
   template: `
     @if (template(); as record) {
       <header class="page-header">
@@ -32,13 +33,14 @@ import { GrantReportingApiService } from "./grant-reporting-api.service";
         <button
           type="button"
           class="button button--secondary"
+          [attr.aria-expanded]="adding()"
           (click)="adding.set(!adding())"
         >
           Add section
         </button>
       </div>
       @if (adding()) {
-        <form [formGroup]="form" (ngSubmit)="add()">
+        <form copFormFeedback [formGroup]="form" (ngSubmit)="add()">
           <label>Key<input formControlName="sectionKey" /></label
           ><label>Title<input formControlName="title" /></label
           ><label

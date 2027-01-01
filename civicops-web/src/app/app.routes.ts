@@ -1,5 +1,6 @@
 import { Routes } from "@angular/router";
 import { LoginComponent } from "./core/auth/login.component";
+import { LandingComponent } from "./features/landing/landing.component";
 import { authGuard } from "./core/guards/auth.guard";
 import { grantManageGuard } from "./core/guards/grant-manage.guard";
 import { organizationGuard } from "./core/guards/organization.guard";
@@ -28,6 +29,12 @@ import { FacilityListComponent } from "./features/facilities/facility-list.compo
 import { ReservationDetailComponent } from "./features/facilities/reservation-detail.component";
 
 export const routes: Routes = [
+  {
+    path: "",
+    pathMatch: "full",
+    component: LandingComponent,
+    title: "CivicOps · Nonprofit operations",
+  },
   { path: "login", component: LoginComponent, title: "Sign in · CivicOps" },
   {
     path: "",
@@ -327,7 +334,6 @@ export const routes: Routes = [
           },
         ],
       },
-      { path: "", pathMatch: "full", redirectTo: "dashboard" },
     ],
   },
   { path: "**", redirectTo: "dashboard" },

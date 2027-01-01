@@ -18,10 +18,12 @@ import { AsyncStateComponent } from "../../shared/components/async-state.compone
 import { ConfirmationDialogComponent } from "../../shared/components/confirmation-dialog.component";
 import { StatusBadgeComponent } from "../../shared/components/status-badge.component";
 import { EquipmentApiService } from "./equipment-api.service";
+import { FormFeedbackDirective } from "../form-feedback.directive";
 
 @Component({
   selector: "cop-equipment-detail",
   imports: [
+    FormFeedbackDirective,
     ReactiveFormsModule,
     RouterLink,
     ApiErrorComponent,
@@ -69,6 +71,7 @@ import { EquipmentApiService } from "./equipment-api.service";
             @if (a.status === "AVAILABLE") {
               <button
                 class="button button--primary"
+                [attr.aria-expanded]="showCheckout()"
                 (click)="showCheckout.set(!showCheckout())"
               >
                 Check out
@@ -76,6 +79,7 @@ import { EquipmentApiService } from "./equipment-api.service";
             }
             <button
               class="button button--secondary"
+              [attr.aria-expanded]="showMaintenance()"
               (click)="showMaintenance.set(!showMaintenance())"
             >
               Start maintenance
@@ -92,6 +96,7 @@ import { EquipmentApiService } from "./equipment-api.service";
         }
         @if (showCheckout()) {
           <form
+            copFormFeedback
             class="panel form-grid"
             [formGroup]="checkoutForm"
             (ngSubmit)="checkout()"
@@ -127,6 +132,7 @@ import { EquipmentApiService } from "./equipment-api.service";
         }
         @if (showMaintenance()) {
           <form
+            copFormFeedback
             class="panel form-grid"
             [formGroup]="maintenanceForm"
             (ngSubmit)="createMaintenance()"
@@ -156,21 +162,26 @@ import { EquipmentApiService } from "./equipment-api.service";
         }
         <section class="panel">
           <h2>Checkout history</h2>
-          <div class="table-wrap">
-            <table>
+          <div
+            class="table-wrap"
+            tabindex="0"
+            role="region"
+            aria-label="Checkout history"
+          >
+            <table aria-label="Checkout history">
               <thead>
                 <tr>
-                  <th>Checked out</th>
-                  <th>Due</th>
-                  <th>Status</th>
-                  <th>Overdue</th>
-                  <th>Action</th>
+                  <th scope="col">Checked out</th>
+                  <th scope="col">Due</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Overdue</th>
+                  <th scope="col">Action</th>
                 </tr>
               </thead>
               <tbody>
                 @for (c of checkouts(); track c.id) {
                   <tr>
-                    <td>{{ local(c.checkedOutAt) }}</td>
+                    <th scope="row">{{ local(c.checkedOutAt) }}</th>
                     <td>{{ local(c.dueAt) }}</td>
                     <td><cop-status-badge [status]="c.status" /></td>
                     <td>{{ c.overdue ? "Yes" : "No" }}</td>
@@ -197,6 +208,7 @@ import { EquipmentApiService } from "./equipment-api.service";
         </section>
         @if (checkIn(); as c) {
           <form
+            copFormFeedback
             class="panel form-grid"
             [formGroup]="checkInForm"
             (ngSubmit)="completeCheckIn(c.id)"
@@ -238,14 +250,14 @@ import { EquipmentApiService } from "./equipment-api.service";
                 </button>
               }
               @if (m.status === "IN_PROGRESS") {
-                <select
-                  [formControl]="maintenanceResult"
-                  aria-label="Resulting equipment condition"
-                >
-                  @for (condition of conditions; track condition) {
-                    <option [value]="condition">{{ condition }}</option>
-                  }
-                </select>
+                <label
+                  >Resulting equipment condition
+                  <select [formControl]="maintenanceResult">
+                    @for (condition of conditions; track condition) {
+                      <option [value]="condition">{{ condition }}</option>
+                    }
+                  </select>
+                </label>
                 <button
                   class="button button--primary"
                   (click)="completeMaintenance(m)"

@@ -62,15 +62,20 @@ import { OrganizationContextService } from "../../core/organization/organization
       <cop-async-state state="empty" detail="No events match these filters." />
     } @else {
       @if (events(); as p) {
-        <section class="panel table-wrap">
-          <table>
+        <section
+          class="panel table-wrap"
+          tabindex="0"
+          role="region"
+          aria-label="Events"
+        >
+          <table aria-label="Events">
             <thead>
               <tr>
-                <th>Event</th>
-                <th>Type</th>
-                <th>Status</th>
-                <th>Starts</th>
-                <th>Capacity</th>
+                <th scope="col">Event</th>
+                <th scope="col">Type</th>
+                <th scope="col">Status</th>
+                <th scope="col">Starts</th>
+                <th scope="col">Capacity</th>
               </tr>
             </thead>
             <tbody>

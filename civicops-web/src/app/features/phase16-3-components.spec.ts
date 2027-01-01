@@ -2,6 +2,8 @@ import { TestBed } from "@angular/core/testing";
 import { ActivatedRoute, provideRouter } from "@angular/router";
 import { of } from "rxjs";
 import { routes } from "../app.routes";
+import { authGuard } from "../core/guards/auth.guard";
+import { AppShellComponent } from "../core/layout/app-shell.component";
 import { OrganizationContextService } from "../core/organization/organization-context.service";
 import { BoardApiService } from "./board/board-api.service";
 import { BoardMeetingDetailComponent } from "./board/board-meeting-detail.component";
@@ -37,7 +39,10 @@ const route = {
 
 describe("Phase 16.3 Angular integration", () => {
   it("registers Scholarship, Food Pantry, and Board as lazy organization-scoped routes", () => {
-    const shell = routes.find((candidate) => candidate.path === "");
+    const shell = routes.find(
+      (candidate) => candidate.component === AppShellComponent,
+    );
+    expect(shell?.canActivate).toContain(authGuard);
     const children = shell?.children ?? [];
     for (const path of [
       "organizations/:organizationId/scholarships",

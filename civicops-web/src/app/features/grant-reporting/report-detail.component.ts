@@ -15,10 +15,12 @@ import { ApiErrorComponent } from "../../shared/components/api-error.component";
 import { ConfirmationDialogComponent } from "../../shared/components/confirmation-dialog.component";
 import { StatusBadgeComponent } from "../../shared/components/status-badge.component";
 import { GrantReportingApiService } from "./grant-reporting-api.service";
+import { FormFeedbackDirective } from "../form-feedback.directive";
 
 @Component({
   selector: "cop-report-detail",
   imports: [
+    FormFeedbackDirective,
     ReactiveFormsModule,
     ApiErrorComponent,
     ConfirmationDialogComponent,
@@ -105,7 +107,8 @@ import { GrantReportingApiService } from "./grant-reporting-api.service";
           </div>
           @if (canManage() && report()?.status !== "FINALIZED") {
             <label
-              >Edit section<textarea
+              >Edit section {{ section.sequenceNumber }}. {{ section.title
+              }}<textarea
                 #edited
                 [value]="
                   section.editedContent ?? section.generatedContent ?? ''
@@ -115,12 +118,14 @@ import { GrantReportingApiService } from "./grant-reporting-api.service";
             <div class="actions">
               <button
                 class="button button--secondary"
+                [attr.aria-label]="'Save edit to ' + section.title"
                 (click)="edit(section, edited.value)"
               >
                 Save edit</button
               ><button
                 class="button button--primary"
                 [disabled]="section.status === 'PENDING'"
+                [attr.aria-label]="'Approve ' + section.title"
                 (click)="approve(section)"
               >
                 Approve
@@ -138,6 +143,7 @@ import { GrantReportingApiService } from "./grant-reporting-api.service";
         @if (canManage() && report()?.status !== "FINALIZED") {
           <button
             class="button button--secondary"
+            [attr.aria-expanded]="manualOpen()"
             (click)="manualOpen.set(!manualOpen())"
           >
             Add manual evidence
@@ -145,7 +151,7 @@ import { GrantReportingApiService } from "./grant-reporting-api.service";
         }
       </div>
       @if (manualOpen()) {
-        <form [formGroup]="manualForm" (ngSubmit)="addManual()">
+        <form copFormFeedback [formGroup]="manualForm" (ngSubmit)="addManual()">
           <label>Label<input formControlName="label" /></label
           ><label>Text value<input formControlName="textValue" /></label
           ><label
@@ -163,15 +169,20 @@ import { GrantReportingApiService } from "./grant-reporting-api.service";
           ><button class="button button--primary">Add manual evidence</button>
         </form>
       }
-      <div class="table-wrap">
-        <table>
+      <div
+        class="table-wrap"
+        tabindex="0"
+        role="region"
+        aria-label="Report evidence"
+      >
+        <table aria-label="Report evidence">
           <thead>
             <tr>
-              <th>Source</th>
-              <th>Metric</th>
-              <th>Value</th>
-              <th>State</th>
-              <th>Captured</th>
+              <th scope="col">Source</th>
+              <th scope="col">Metric</th>
+              <th scope="col">Value</th>
+              <th scope="col">State</th>
+              <th scope="col">Captured</th>
             </tr>
           </thead>
           <tbody>

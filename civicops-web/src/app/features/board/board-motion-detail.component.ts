@@ -13,10 +13,12 @@ import { OrganizationContextService } from "../../core/organization/organization
 import { ApiErrorComponent } from "../../shared/components/api-error.component";
 import { StatusBadgeComponent } from "../../shared/components/status-badge.component";
 import { BoardApiService } from "./board-api.service";
+import { FormFeedbackDirective } from "../form-feedback.directive";
 
 @Component({
   selector: "cop-board-motion-detail",
   imports: [
+    FormFeedbackDirective,
     ReactiveFormsModule,
     RouterLink,
     ApiErrorComponent,
@@ -39,6 +41,7 @@ import { BoardApiService } from "./board-api.service";
       </header>
       @if (canManage()) {
         <form
+          copFormFeedback
           class="panel compact-form"
           [formGroup]="secondForm"
           (ngSubmit)="second()"
@@ -84,6 +87,7 @@ import { BoardApiService } from "./board-api.service";
       }
       @if (canBoardMember()) {
         <form
+          copFormFeedback
           class="panel compact-form"
           [formGroup]="voteForm"
           (ngSubmit)="vote()"
@@ -101,6 +105,7 @@ import { BoardApiService } from "./board-api.service";
       }
       @if (canManage()) {
         <form
+          copFormFeedback
           class="panel form-grid"
           [formGroup]="resolutionForm"
           (ngSubmit)="createResolution()"
@@ -122,20 +127,25 @@ import { BoardApiService } from "./board-api.service";
           </button>
         </form>
       }
-      <section class="panel table-wrap">
+      <section
+        class="panel table-wrap"
+        tabindex="0"
+        role="region"
+        aria-label="Motion votes"
+      >
         <h2>Votes</h2>
-        <table>
+        <table aria-label="Motion votes">
           <thead>
             <tr>
-              <th>Member</th>
-              <th>Choice</th>
-              <th>Cast</th>
+              <th scope="col">Member</th>
+              <th scope="col">Choice</th>
+              <th scope="col">Cast</th>
             </tr>
           </thead>
           <tbody>
             @for (vote of votes(); track vote.id) {
               <tr>
-                <td>{{ vote.boardMemberId }}</td>
+                <th scope="row">{{ vote.boardMemberId }}</th>
                 <td>{{ vote.choice }}</td>
                 <td>{{ vote.castAt }}</td>
               </tr>

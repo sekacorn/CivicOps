@@ -33,7 +33,7 @@ describe("OrganizationContextService", () => {
   let http: HttpTestingController;
 
   beforeEach(() => {
-    localStorage.clear();
+    sessionStorage.clear();
     TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting()],
     });
@@ -42,6 +42,17 @@ describe("OrganizationContextService", () => {
   });
 
   afterEach(() => http.verify());
+
+  it("omits organizations without an active membership even when previously selected", async () => {
+    sessionStorage.setItem("civicops.selectedOrganizationId", "org-1");
+    const result = firstValueFrom(service.load());
+    http.expectOne("/api/v1/organizations").flush(organizations);
+    http
+      .expectOne("/api/v1/auth/me/memberships")
+      .flush([{ ...memberships[0], active: false }, memberships[1]]);
+    expect(await result).toEqual([organizations[1]]);
+    expect(service.selectedOrganizationId()).toBe("org-2");
+  });
 
   it("loads organizations, memberships, and selects the first valid organization", async () => {
     const result = firstValueFrom(service.load());
@@ -53,7 +64,7 @@ describe("OrganizationContextService", () => {
   });
 
   it("restores a persisted organization when membership is still valid", async () => {
-    localStorage.setItem("civicops.selectedOrganizationId", "org-2");
+    sessionStorage.setItem("civicops.selectedOrganizationId", "org-2");
     const result = firstValueFrom(service.load());
     http.expectOne("/api/v1/organizations").flush(organizations);
     http.expectOne("/api/v1/auth/me/memberships").flush(memberships);
@@ -63,13 +74,13 @@ describe("OrganizationContextService", () => {
   });
 
   it("removes a stale persisted organization", async () => {
-    localStorage.setItem("civicops.selectedOrganizationId", "stale-org");
+    sessionStorage.setItem("civicops.selectedOrganizationId", "stale-org");
     const result = firstValueFrom(service.load());
     http.expectOne("/api/v1/organizations").flush(organizations);
     http.expectOne("/api/v1/auth/me/memberships").flush(memberships);
     await result;
     expect(service.selectedOrganizationId()).toBe("org-1");
-    expect(localStorage.getItem("civicops.selectedOrganizationId")).toBe(
+    expect(sessionStorage.getItem("civicops.selectedOrganizationId")).toBe(
       "org-1",
     );
   });

@@ -17,9 +17,12 @@ import { ApiErrorComponent } from "../../shared/components/api-error.component";
 import { PaginationComponent } from "../../shared/components/pagination.component";
 import { StatusBadgeComponent } from "../../shared/components/status-badge.component";
 import { VolunteerApiService } from "./volunteer-api.service";
+import { FormFeedbackDirective } from "../form-feedback.directive";
+
 @Component({
   selector: "cop-volunteers",
   imports: [
+    FormFeedbackDirective,
     ReactiveFormsModule,
     RouterLink,
     ApiErrorComponent,
@@ -39,6 +42,7 @@ import { VolunteerApiService } from "./volunteer-api.service";
         @if (canManageVolunteers()) {
           <button
             class="button button--secondary"
+            [attr.aria-expanded]="showVolunteer()"
             (click)="showVolunteer.set(!showVolunteer())"
           >
             New volunteer
@@ -47,6 +51,7 @@ import { VolunteerApiService } from "./volunteer-api.service";
         @if (canManageOpportunities()) {
           <button
             class="button button--primary"
+            [attr.aria-expanded]="showOpportunity()"
             (click)="showOpportunity.set(!showOpportunity())"
           >
             New opportunity
@@ -56,7 +61,11 @@ import { VolunteerApiService } from "./volunteer-api.service";
     </header>
     <cop-api-error [error]="error()" />
     @if (showVolunteer()) {
-      <form [formGroup]="volunteerForm" (ngSubmit)="createVolunteer()">
+      <form
+        copFormFeedback
+        [formGroup]="volunteerForm"
+        (ngSubmit)="createVolunteer()"
+      >
         <label>First name<input formControlName="firstName" /></label
         ><label>Last name<input formControlName="lastName" /></label
         ><label>Email<input type="email" formControlName="email" /></label
@@ -71,7 +80,11 @@ import { VolunteerApiService } from "./volunteer-api.service";
       </form>
     }
     @if (showOpportunity()) {
-      <form [formGroup]="opportunityForm" (ngSubmit)="createOpportunity()">
+      <form
+        copFormFeedback
+        [formGroup]="opportunityForm"
+        (ngSubmit)="createOpportunity()"
+      >
         <label>Title<input formControlName="title" /></label
         ><label>Location<input formControlName="location" /></label
         ><label
@@ -116,13 +129,18 @@ import { VolunteerApiService } from "./volunteer-api.service";
     <div class="columns">
       <section class="panel">
         <h2>Volunteer directory</h2>
-        <div class="table-wrap">
-          <table>
+        <div
+          class="table-wrap"
+          tabindex="0"
+          role="region"
+          aria-label="Volunteer directory"
+        >
+          <table aria-label="Volunteer directory">
             <thead>
               <tr>
-                <th>Name</th>
-                <th>Status</th>
-                <th>Skills</th>
+                <th scope="col">Name</th>
+                <th scope="col">Status</th>
+                <th scope="col">Skills</th>
               </tr>
             </thead>
             <tbody>
@@ -177,7 +195,11 @@ import { VolunteerApiService } from "./volunteer-api.service";
         <p>{{ v.email }} · {{ v.phone || "No phone" }}</p>
         <p>Skills: {{ v.skills.join(", ") || "None recorded" }}</p>
         <h3>Record service hours</h3>
-        <form [formGroup]="hoursForm" (ngSubmit)="submitHours(v.id)">
+        <form
+          copFormFeedback
+          [formGroup]="hoursForm"
+          (ngSubmit)="submitHours(v.id)"
+        >
           <label
             >Service date<input
               type="date"
@@ -246,13 +268,18 @@ import { VolunteerApiService } from "./volunteer-api.service";
         @if (canManageOpportunities()) {
           <button
             class="button button--secondary"
+            [attr.aria-expanded]="showShift()"
             (click)="showShift.set(!showShift())"
           >
             Add shift
           </button>
         }
         @if (showShift()) {
-          <form [formGroup]="shiftForm" (ngSubmit)="createShift(o.id)">
+          <form
+            copFormFeedback
+            [formGroup]="shiftForm"
+            (ngSubmit)="createShift(o.id)"
+          >
             <label>Title<input formControlName="title" /></label
             ><label
               >Starts<input
@@ -276,6 +303,7 @@ import { VolunteerApiService } from "./volunteer-api.service";
             {{ s.capacity }}
             @if (canManageOpportunities()) {
               <form
+                copFormFeedback
                 class="inline"
                 [formGroup]="assignmentForm"
                 (ngSubmit)="assign(s.id)"
@@ -363,6 +391,7 @@ import { VolunteerApiService } from "./volunteer-api.service";
       background: none;
       border: 0;
       text-align: left;
+      text-decoration: underline;
       cursor: pointer;
     }
     .detail {
@@ -558,6 +587,7 @@ export class VolunteersComponent implements OnInit {
       });
   }
   createShift(id: string) {
+    if (this.shiftForm.invalid) return;
     const v = this.shiftForm.getRawValue();
     this.api
       .createShift(this.organizationId, id, {

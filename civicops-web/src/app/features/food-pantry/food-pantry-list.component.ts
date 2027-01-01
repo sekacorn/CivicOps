@@ -20,10 +20,12 @@ import { AsyncStateComponent } from "../../shared/components/async-state.compone
 import { PaginationComponent } from "../../shared/components/pagination.component";
 import { StatusBadgeComponent } from "../../shared/components/status-badge.component";
 import { FoodPantryApiService } from "./food-pantry-api.service";
+import { FormFeedbackDirective } from "../form-feedback.directive";
 
 @Component({
   selector: "cop-food-pantry-list",
   imports: [
+    FormFeedbackDirective,
     ReactiveFormsModule,
     RouterLink,
     ApiErrorComponent,
@@ -41,6 +43,7 @@ import { FoodPantryApiService } from "./food-pantry-api.service";
       @if (canManage()) {
         <button
           class="button button--primary"
+          [attr.aria-expanded]="showPantry()"
           (click)="showPantry.set(!showPantry())"
         >
           New pantry
@@ -71,6 +74,7 @@ import { FoodPantryApiService } from "./food-pantry-api.service";
     }
     @if (canManage() && showPantry()) {
       <form
+        copFormFeedback
         class="panel form-grid"
         [formGroup]="pantryForm"
         (ngSubmit)="createPantry()"
@@ -90,6 +94,7 @@ import { FoodPantryApiService } from "./food-pantry-api.service";
     }
     @if (canManage() && showItem()) {
       <form
+        copFormFeedback
         class="panel form-grid"
         [formGroup]="itemForm"
         (ngSubmit)="createItem()"
@@ -132,12 +137,14 @@ import { FoodPantryApiService } from "./food-pantry-api.service";
       @if (canManage()) {
         <button
           class="button button--secondary"
+          [attr.aria-expanded]="showItem()"
           (click)="showItem.set(!showItem())"
         >
           New item
         </button>
         <button
           class="button button--secondary"
+          [attr.aria-expanded]="showHousehold()"
           (click)="showHousehold.set(!showHousehold())"
         >
           New household
@@ -146,6 +153,7 @@ import { FoodPantryApiService } from "./food-pantry-api.service";
     </div>
     @if (canManage() && showHousehold()) {
       <form
+        copFormFeedback
         class="panel form-grid"
         [formGroup]="householdForm"
         (ngSubmit)="createHousehold()"
@@ -183,14 +191,19 @@ import { FoodPantryApiService } from "./food-pantry-api.service";
       />
     } @else if (pantries()) {
       @let page = pantries()!;
-      <section class="panel table-wrap">
-        <table>
+      <section
+        class="panel table-wrap"
+        tabindex="0"
+        role="region"
+        aria-label="Food pantries"
+      >
+        <table aria-label="Food pantries">
           <thead>
             <tr>
-              <th>Pantry</th>
-              <th>Location</th>
-              <th>Timezone</th>
-              <th>Status</th>
+              <th scope="col">Pantry</th>
+              <th scope="col">Location</th>
+              <th scope="col">Timezone</th>
+              <th scope="col">Status</th>
             </tr>
           </thead>
           <tbody>
@@ -307,7 +320,6 @@ import { FoodPantryApiService } from "./food-pantry-api.service";
     .stack-list span {
       padding: 0.65rem 0;
       border-bottom: 1px solid var(--line);
-      text-decoration: none;
     }
     @media (max-width: 900px) {
       .metrics,

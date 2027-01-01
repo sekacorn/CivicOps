@@ -11,10 +11,12 @@ import {
 import { ApiErrorComponent } from "../../shared/components/api-error.component";
 import { StatusBadgeComponent } from "../../shared/components/status-badge.component";
 import { ScholarshipApiService } from "./scholarship-api.service";
+import { FormFeedbackDirective } from "../form-feedback.directive";
 
 @Component({
   selector: "cop-scholarship-review",
   imports: [
+    FormFeedbackDirective,
     JsonPipe,
     ReactiveFormsModule,
     RouterLink,
@@ -43,7 +45,12 @@ import { ScholarshipApiService } from "./scholarship-api.service";
         Start review
       </button>
     </div>
-    <form class="panel form-grid" [formGroup]="form" (ngSubmit)="submit()">
+    <form
+      copFormFeedback
+      class="panel form-grid"
+      [formGroup]="form"
+      (ngSubmit)="submit()"
+    >
       <h2>Submit review</h2>
       <label
         >Score<input type="number" min="0" max="100" formControlName="score"

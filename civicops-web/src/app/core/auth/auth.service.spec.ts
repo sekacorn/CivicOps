@@ -37,7 +37,7 @@ describe("AuthService", () => {
   let http: HttpTestingController;
 
   beforeEach(() => {
-    localStorage.clear();
+    sessionStorage.clear();
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(),
@@ -50,6 +50,22 @@ describe("AuthService", () => {
   });
 
   afterEach(() => http.verify());
+
+  it("retires durable credentials without moving them into a new tab", () => {
+    localStorage.setItem("civicops.accessToken", "old");
+    localStorage.setItem("civicops.refreshToken", "old");
+    localStorage.setItem("civicops.selectedOrganizationId", "old");
+    const storage = TestBed.runInInjectionContext(
+      () => new TokenStorageService(),
+    );
+    expect(storage.accessToken).toBeNull();
+    expect(storage.refreshToken).toBeNull();
+    storage.save(tokens);
+    expect(localStorage.getItem("civicops.accessToken")).toBeNull();
+    expect(localStorage.getItem("civicops.refreshToken")).toBeNull();
+    expect(localStorage.getItem("civicops.selectedOrganizationId")).toBeNull();
+    expect(sessionStorage.getItem("civicops.refreshToken")).toBe("refresh-1");
+  });
 
   it("logs in, stores tokens, and loads the current user", async () => {
     const result = firstValueFrom(
@@ -65,7 +81,7 @@ describe("AuthService", () => {
   });
 
   it("clears session after failed login", async () => {
-    localStorage.setItem("civicops.accessToken", "stale");
+    sessionStorage.setItem("civicops.accessToken", "stale");
     const result = firstValueFrom(
       service.login({ email: user.email, password: "wrong" }),
     );
@@ -118,7 +134,7 @@ describe("authInterceptor", () => {
   let http: HttpTestingController;
 
   beforeEach(() => {
-    localStorage.clear();
+    sessionStorage.clear();
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(withInterceptors([authInterceptor])),

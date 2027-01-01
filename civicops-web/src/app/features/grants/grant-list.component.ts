@@ -73,7 +73,8 @@ import { GrantApiService, GrantFilters } from "./grant-api.service";
     <cop-api-error [error]="error()" />
     @if (loading()) {
       <cop-async-state state="loading" />
-    } @else {
+    }
+    @if (!loading() || page()) {
       @if (page()?.content?.length === 0) {
         <cop-async-state
           state="empty"
@@ -81,26 +82,33 @@ import { GrantApiService, GrantFilters } from "./grant-api.service";
         />
       } @else {
         @if (page(); as results) {
-          <div class="table-wrap panel">
-            <table>
+          <div
+            class="table-wrap panel"
+            tabindex="0"
+            role="region"
+            aria-label="Grants"
+          >
+            <table aria-label="Grants" [attr.aria-busy]="loading()">
               <thead>
                 <tr>
-                  <th>
+                  <th scope="col" [attr.aria-sort]="sortOrder('grantName')">
                     <button
                       type="button"
                       class="sort"
+                      aria-label="Grant name, sort"
                       (click)="sort('grantName')"
                     >
                       Grant
                     </button>
                   </th>
-                  <th>Grantor</th>
-                  <th>Status</th>
-                  <th class="number">Award</th>
-                  <th>
+                  <th scope="col">Grantor</th>
+                  <th scope="col">Status</th>
+                  <th scope="col" class="number">Award</th>
+                  <th scope="col" [attr.aria-sort]="sortOrder('endDate')">
                     <button
                       type="button"
                       class="sort"
+                      aria-label="End date, sort"
                       (click)="sort('endDate')"
                     >
                       End date
@@ -108,7 +116,7 @@ import { GrantApiService, GrantFilters } from "./grant-api.service";
                   </th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody [hidden]="loading()">
                 @for (grant of results.content; track grant.id) {
                   <tr>
                     <th scope="row">
@@ -162,6 +170,13 @@ import { GrantApiService, GrantFilters } from "./grant-api.service";
       border: 0;
       font: inherit;
       cursor: pointer;
+      text-decoration: underline;
+    }
+    th[aria-sort="ascending"] .sort::after {
+      content: " ↑";
+    }
+    th[aria-sort="descending"] .sort::after {
+      content: " ↓";
     }
     @media (max-width: 850px) {
       .filters {
@@ -228,6 +243,7 @@ export class GrantListComponent implements OnInit {
         this.loading.set(false);
       },
       error: (error) => {
+        this.page.set(null);
         this.error.set(this.errors.from(error));
         this.loading.set(false);
       },
@@ -241,7 +257,12 @@ export class GrantListComponent implements OnInit {
     this.filters.reset();
     this.load(0);
   }
+  sortOrder(field: string): "ascending" | "descending" | null {
+    if (field !== this.sortField) return null;
+    return this.sortDirection === "asc" ? "ascending" : "descending";
+  }
   sort(field: string): void {
+    if (this.loading()) return;
     this.sortDirection =
       this.sortField === field && this.sortDirection === "asc" ? "desc" : "asc";
     this.sortField = field;

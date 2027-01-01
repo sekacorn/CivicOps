@@ -18,6 +18,7 @@ civicops-web/src/app
 ├── shared
 │   └── components    async states, errors, pagination, status, and confirmation
 └── features
+    ├── landing       public program overview, sign-in and privacy information
     ├── dashboard     backend-derived grant portfolio metrics
     ├── grants        list, form, detail, lifecycle, expenses, and financial summary
     ├── grant-reporting templates, frozen evidence, review, finalization, exports
@@ -34,9 +35,13 @@ civicops-web/src/app
 
 ## Routing and guards
 
+The public landing page at `/` links to sign-in and to privacy information at `/#privacy`. The dashboard shortcut for a returning visitor still goes through the authentication guard. The root component provides a skip link and focuses the main content or target section after client-side navigation.
+
 `/login` is public. The application shell protects `/dashboard` and organization feature routes with `authGuard`. `organizationGuard` accepts an organization route only when both the active organization and active current-user membership are present. `grantManageGuard` hides grant-management pages from read-only roles. Organization routes are `/grants`, `/grant-reporting`, `/volunteers`, `/events`, `/donations`, `/cases`, `/equipment`, `/facilities`, `/scholarships`, `/food-pantry`, and `/board`, with resource detail children where the backend supports them. Case client detail is nested under `/cases/clients/:clientId`; reservation detail is nested under `/facilities/reservations/:reservationId`; Scholarship application/review/award details, Pantry household/inventory/distribution details, and Board meeting/member/motion details are lazy-loaded children. These guards improve navigation; Spring Security remains authoritative.
 
 ## Authentication and refresh
+
+The client stores tokens and the selected organization in session storage for this tab. Managed devices that block storage use memory until a reload. The first visit after upgrade removes the old CivicOps token and organization keys from local storage. Log out on shared devices to request server-side revocation of the refresh token.
 
 `AuthService` implements login, `/auth/me` bootstrap, refresh, backend logout, and authenticated state. `TokenStorageService` is the only code that reads or writes browser token storage. This encapsulates the current backend contract in which both tokens are returned to JavaScript.
 

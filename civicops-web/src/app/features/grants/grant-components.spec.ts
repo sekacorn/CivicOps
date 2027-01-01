@@ -88,6 +88,24 @@ describe("GrantListComponent", () => {
     expect(fixture.nativeElement.textContent).toContain("Page 1 of 1");
   });
 
+  it("exposes keyboard scrolling, table headers and the active sort direction", () => {
+    const element: HTMLElement = fixture.nativeElement;
+    const region = element.querySelector<HTMLElement>(
+      '[role="region"][aria-label="Grants"]',
+    )!;
+    expect(region.tabIndex).toBe(0);
+    const headers = region.querySelectorAll("th[scope=col]");
+    expect(headers.length).toBe(5);
+    expect(headers[0].getAttribute("aria-sort")).toBe("ascending");
+    headers[4].querySelector("button")!.click();
+    fixture.detectChanges();
+    expect(headers[0].hasAttribute("aria-sort")).toBe(false);
+    expect(headers[4].getAttribute("aria-sort")).toBe("ascending");
+    headers[4].querySelector("button")!.click();
+    fixture.detectChanges();
+    expect(headers[4].getAttribute("aria-sort")).toBe("descending");
+  });
+
   it("sends filters and sorting back through the API service", () => {
     fixture.componentInstance.filters.patchValue({
       grantor: "City",
@@ -187,11 +205,51 @@ describe("GrantFormComponent", () => {
         },
       ],
     }).compileComponents();
-    const component =
-      TestBed.createComponent(GrantFormComponent).componentInstance;
-    component.ngOnInit();
-    component.save();
+    const fixture = TestBed.createComponent(GrantFormComponent);
+    fixture.detectChanges();
+    const element: HTMLElement = fixture.nativeElement;
+    const name = element.querySelector<HTMLInputElement>("#grantName")!;
+    expect(name.getAttribute("aria-required")).toBe("true");
+    expect(name.labels?.[0].textContent).toContain("(required)");
+    expect(name.hasAttribute("aria-invalid")).toBe(false);
+    element.querySelector<HTMLButtonElement>("button[type=submit]")!.click();
+    fixture.detectChanges();
     expect(api.create).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(name);
+    expect(name.getAttribute("aria-invalid")).toBe("true");
+    const error = document.getElementById(
+      name.getAttribute("aria-describedby")!,
+    );
+    expect(error?.textContent).toContain("required");
+    fixture.componentInstance.form.controls.grantName.setValue(
+      "Community fund",
+    );
+    fixture.detectChanges();
+    expect(name.hasAttribute("aria-invalid")).toBe(false);
+    expect(name.hasAttribute("aria-describedby")).toBe(false);
+    expect(error?.hidden).toBe(true);
+
+    const form = fixture.componentInstance.form;
+    form.patchValue({ grantorName: "Civic foundation" });
+    const restricted = element.querySelector<HTMLInputElement>(
+      "input[type=checkbox]",
+    )!;
+    restricted.click();
+    fixture.detectChanges();
+    element.querySelector<HTMLButtonElement>("button[type=submit]")!.click();
+    fixture.detectChanges();
+    const restriction = element.querySelector("#restrictionDescription")!;
+    expect(document.activeElement).toBe(restriction);
+    expect(restriction.getAttribute("aria-invalid")).toBe("true");
+    expect(api.create).not.toHaveBeenCalled();
+    expect(name.labels?.[0].textContent?.match(/required/g)).toHaveLength(1);
+
+    restricted.click();
+    fixture.detectChanges();
+    api.create.mockReturnValue(of(detail));
+    vi.spyOn(TestBed.inject(Router), "navigate").mockResolvedValue(true);
+    element.querySelector<HTMLButtonElement>("button[type=submit]")!.click();
+    expect(api.create).toHaveBeenCalledOnce();
   });
 });
 

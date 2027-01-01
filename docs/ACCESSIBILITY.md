@@ -1,0 +1,42 @@
+# Accessibility review for CivicOps
+
+The web application targets [WCAG 2.1 Level AA](https://www.w3.org/TR/WCAG21/). The [Revised Section 508 Standards](https://www.access-board.gov/ict/) cover US federal agency ICT and incorporate WCAG 2.0 Level A and AA for applicable web content and software. A nonprofit should check its own contracts and applicable law. Keep separate findings for 508 requirements such as software, documentation and support.
+
+**Review status** – partial testing. Automated results do not establish conformance. No Accessibility Conformance Report (ACR) or certification has been issued.
+
+## Repeatable checks
+
+From `civicops-web`, run the following commands with Node 22 and npm.
+
+```sh
+npm ci
+npm run lint
+npm test
+npm run build
+npx playwright install chromium
+npm run test:a11y
+```
+
+The [browser tests](../civicops-web/e2e/accessibility.spec.ts) serve the production build on loopback and use synthetic API responses. They do not need credentials or a running database. Use `CIVICOPS_BROWSER_CHANNEL=chrome` to run against an installed Chrome browser. Run the build again after source changes. CI also runs these checks.
+
+| Area | Evidence in this change | Still to verify |
+| --- | --- | --- |
+| Page structure and focus (1.3.1, 2.4.1–3, 2.4.7) | A first-tab skip link, titled routes, main landmarks, focus after navigation and a mobile disclosure with Escape handling | Verify the order and visibility of focus with magnification and every role’s navigation |
+| Contrast and reflow (1.4.3, 1.4.10–12) | Higher contrast input borders, a narrow-screen menu, keyboard-scrollable data tables and a 320 CSS pixel screen check | Inspect text spacing, clipping, control boundaries, long translations and forced colors |
+| Forms and feedback (3.3.1–4, 4.1.2–3) | Labeled controls, required markers, inline error descriptions, status messages and sign-in error focus | Confirm spoken field names and errors, server rejection paths, review and correction before consequential submissions |
+| Keyboard and dialogs (2.1.1–2) | A browser check opens an event confirmation, cycles focus in both directions, dismisses it and verifies focus returns | Complete each workflow without a pointer, including tables, paging, date inputs and cancellation |
+
+### Scope of the local review
+
+The axe checks use the `wcag2a`, `wcag2aa`, `wcag21a` and `wcag21aa` tags. The repeatable suite samples the home page, login and validation, signed-in dashboard, mobile menu and grant form. It also exercises a keyboard-only dialog and navigation in forced colors with reduced motion.
+
+A separate Chrome run used the production Angular build, Spring Boot and PostgreSQL 16 with a fictional administrator, grants and expenses. The sampled signed-in pages were the dashboard, eleven module entry pages, grant creation, grant detail and event creation. No violations were reported by those axe rules and no document-level horizontal overflow was observed at 320 CSS pixels. Many module lists were empty. This run did not exercise every permission, populated table, detail page, error condition or complete process. Inspect incomplete axe results manually.
+
+## Manual release review
+
+1. Record the build commit, browser, operating system, assistive technology versions, test account role, viewport, date and reviewer. Use fictional records. Include users with disabilities and provide a private way to report barriers or request another format.
+2. With a keyboard, navigate from home through sign-in, organization selection and logout. Try Tab, Shift+Tab, Enter, Space and Escape. Confirm hidden menus stay out of the tab order. Test refresh failures and session expiry while editing. Check for unexpected data loss or time limits.
+3. Repeat with NVDA and Firefox or Chrome, then VoiceOver and Safari. Check landmarks, heading levels, page changes, labels, required state, errors, status announcements, dialog names, table headers and focus restoration. Include an empty organization and two organizations with different permissions.
+4. At 200% text size and 400% zoom from a 1280-pixel-wide viewport, inspect long names and large amounts. Test high contrast, reduced motion and WCAG text spacing. Verify data tables can scroll independently without hiding actions. Check visible focus and measure color contrast in every state.
+5. Exercise each role’s complete workflows with populated records. Include accepting and reversing a donation, a case update, grant submission, reviewing a scholarship, pantry distribution and a board vote. Verify review, correction and confirmation opportunities where required. Inspect exported documents and report authoring separately, including headings, links and reading order.
+6. For each applicable criterion, record the steps, expected and observed behavior, redacted evidence, exception, issue owner, due date and retest. Review [full pages and complete processes](https://www.w3.org/TR/WCAG21/#conformance-reqs). Resolve failures before making claims. Follow the [GSA guidance for preparing an ACR](https://www.section508.gov/sell/how-to-create-acr-with-vpat/) if a procurement requires one.

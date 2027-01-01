@@ -19,10 +19,12 @@ import { AsyncStateComponent } from "../../shared/components/async-state.compone
 import { PaginationComponent } from "../../shared/components/pagination.component";
 import { StatusBadgeComponent } from "../../shared/components/status-badge.component";
 import { ScholarshipApiService } from "./scholarship-api.service";
+import { FormFeedbackDirective } from "../form-feedback.directive";
 
 @Component({
   selector: "cop-scholarship-list",
   imports: [
+    FormFeedbackDirective,
     ReactiveFormsModule,
     RouterLink,
     ApiErrorComponent,
@@ -40,6 +42,7 @@ import { ScholarshipApiService } from "./scholarship-api.service";
       @if (canManage()) {
         <button
           class="button button--primary"
+          [attr.aria-expanded]="showProgram()"
           (click)="showProgram.set(!showProgram())"
         >
           New program
@@ -72,6 +75,7 @@ import { ScholarshipApiService } from "./scholarship-api.service";
     }
     @if (canManage() && showProgram()) {
       <form
+        copFormFeedback
         class="panel form-grid"
         [formGroup]="programForm"
         (ngSubmit)="createProgram()"
@@ -117,6 +121,7 @@ import { ScholarshipApiService } from "./scholarship-api.service";
     }
     @if (canManage() && showApplicant()) {
       <form
+        copFormFeedback
         class="panel form-grid"
         [formGroup]="applicantForm"
         (ngSubmit)="createApplicant()"
@@ -153,6 +158,7 @@ import { ScholarshipApiService } from "./scholarship-api.service";
         <button
           type="button"
           class="button button--quiet"
+          [attr.aria-expanded]="showApplicant()"
           (click)="showApplicant.set(!showApplicant())"
         >
           New applicant
@@ -168,15 +174,20 @@ import { ScholarshipApiService } from "./scholarship-api.service";
       />
     } @else if (programs()) {
       @let p = programs()!;
-      <section class="panel table-wrap">
-        <table>
+      <section
+        class="panel table-wrap"
+        tabindex="0"
+        role="region"
+        aria-label="Scholarship programs"
+      >
+        <table aria-label="Scholarship programs">
           <thead>
             <tr>
-              <th>Program</th>
-              <th>Year</th>
-              <th>Deadline</th>
-              <th>Status</th>
-              <th>Awards</th>
+              <th scope="col">Program</th>
+              <th scope="col">Year</th>
+              <th scope="col">Deadline</th>
+              <th scope="col">Status</th>
+              <th scope="col">Awards</th>
             </tr>
           </thead>
           <tbody>
@@ -327,7 +338,6 @@ import { ScholarshipApiService } from "./scholarship-api.service";
       gap: 0.75rem;
       padding: 0.65rem 0;
       border-bottom: 1px solid var(--line);
-      text-decoration: none;
     }
     @media (max-width: 960px) {
       .metrics,

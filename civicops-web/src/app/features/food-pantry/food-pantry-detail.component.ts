@@ -19,10 +19,12 @@ import { AsyncStateComponent } from "../../shared/components/async-state.compone
 import { PaginationComponent } from "../../shared/components/pagination.component";
 import { StatusBadgeComponent } from "../../shared/components/status-badge.component";
 import { FoodPantryApiService } from "./food-pantry-api.service";
+import { FormFeedbackDirective } from "../form-feedback.directive";
 
 @Component({
   selector: "cop-food-pantry-detail",
   imports: [
+    FormFeedbackDirective,
     ReactiveFormsModule,
     RouterLink,
     ApiErrorComponent,
@@ -58,12 +60,14 @@ import { FoodPantryApiService } from "./food-pantry-api.service";
           </button>
           <button
             class="button button--secondary"
+            [attr.aria-expanded]="showReceipt()"
             (click)="showReceipt.set(!showReceipt())"
           >
             Receive inventory
           </button>
           <button
             class="button button--primary"
+            [attr.aria-expanded]="showVisit()"
             (click)="showVisit.set(!showVisit())"
           >
             New distribution
@@ -72,6 +76,7 @@ import { FoodPantryApiService } from "./food-pantry-api.service";
       }
       @if (showReceipt()) {
         <form
+          copFormFeedback
           class="panel form-grid"
           [formGroup]="receiptForm"
           (ngSubmit)="receiveInventory()"
@@ -117,6 +122,7 @@ import { FoodPantryApiService } from "./food-pantry-api.service";
       }
       @if (showVisit()) {
         <form
+          copFormFeedback
           class="panel form-grid"
           [formGroup]="visitForm"
           (ngSubmit)="createDistribution()"
@@ -185,15 +191,20 @@ import { FoodPantryApiService } from "./food-pantry-api.service";
         />
       } @else if (inventory()) {
         @let page = inventory()!;
-        <section class="panel table-wrap">
-          <table>
+        <section
+          class="panel table-wrap"
+          tabindex="0"
+          role="region"
+          aria-label="Inventory lots"
+        >
+          <table aria-label="Inventory lots">
             <thead>
               <tr>
-                <th>Item</th>
-                <th>Lot</th>
-                <th>Received</th>
-                <th>Expires</th>
-                <th>Remaining</th>
+                <th scope="col">Item</th>
+                <th scope="col">Lot</th>
+                <th scope="col">Received</th>
+                <th scope="col">Expires</th>
+                <th scope="col">Remaining</th>
               </tr>
             </thead>
             <tbody>
@@ -259,7 +270,6 @@ import { FoodPantryApiService } from "./food-pantry-api.service";
       gap: 0.75rem;
       padding: 0.65rem 0;
       border-bottom: 1px solid var(--line);
-      text-decoration: none;
     }
     @media (max-width: 760px) {
       .form-grid,

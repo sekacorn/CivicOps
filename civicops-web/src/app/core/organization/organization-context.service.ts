@@ -2,6 +2,7 @@ import { HttpClient } from "@angular/common/http";
 import { computed, inject, Injectable, signal } from "@angular/core";
 import { forkJoin, map, Observable, of, tap } from "rxjs";
 import { API_BASE_URL } from "../http/api-url";
+import { TAB_STORAGE } from "../auth/tab-storage";
 import {
   Organization,
   OrganizationMembership,
@@ -12,6 +13,7 @@ const SELECTED_ORGANIZATION = "civicops.selectedOrganizationId";
 
 @Injectable({ providedIn: "root" })
 export class OrganizationContextService {
+  private readonly storage = inject(TAB_STORAGE);
   private readonly http = inject(HttpClient);
   private readonly apiBaseUrl = inject(API_BASE_URL);
   private readonly organizationsState = signal<Organization[]>([]);
@@ -49,26 +51,27 @@ export class OrganizationContextService {
       ),
     }).pipe(
       tap(({ organizations, memberships }) => {
-        this.organizationsState.set(
-          organizations.filter((organization) => organization.active),
-        );
         this.membershipsState.set(
           memberships.filter((membership) => membership.active),
         );
-        this.loaded = true;
-        const persisted = localStorage.getItem(SELECTED_ORGANIZATION);
-        const valid =
-          organizations.some(
+        this.organizationsState.set(
+          organizations.filter(
             (organization) =>
-              organization.active && organization.id === persisted,
-          ) &&
-          memberships.some(
-            (membership) =>
-              membership.active && membership.organizationId === persisted,
-          );
-        this.select(valid ? persisted : (organizations[0]?.id ?? null));
+              organization.active &&
+              this.membershipsState().some(
+                (m) => m.organizationId === organization.id,
+              ),
+          ),
+        );
+        this.loaded = true;
+        const persisted = this.storage.getItem(SELECTED_ORGANIZATION);
+        this.select(
+          persisted && this.contains(persisted)
+            ? persisted
+            : (this.organizationsState()[0]?.id ?? null),
+        );
       }),
-      map(({ organizations }) => organizations),
+      map(() => this.organizationsState()),
     );
   }
 
@@ -84,9 +87,9 @@ export class OrganizationContextService {
     const selected = valid ? organizationId : null;
     this.selectedIdState.set(selected);
     if (selected) {
-      localStorage.setItem(SELECTED_ORGANIZATION, selected);
+      this.storage.setItem(SELECTED_ORGANIZATION, selected);
     } else {
-      localStorage.removeItem(SELECTED_ORGANIZATION);
+      this.storage.removeItem(SELECTED_ORGANIZATION);
     }
   }
 
@@ -111,6 +114,6 @@ export class OrganizationContextService {
     this.organizationsState.set([]);
     this.membershipsState.set([]);
     this.selectedIdState.set(null);
-    localStorage.removeItem(SELECTED_ORGANIZATION);
+    this.storage.removeItem(SELECTED_ORGANIZATION);
   }
 }

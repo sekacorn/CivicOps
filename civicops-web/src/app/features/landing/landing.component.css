@@ -1,0 +1,146 @@
+:host {
+  display: block;
+  background: #fffcf5;
+}
+.wrap {
+  width: min(75rem, 90%);
+  margin: auto;
+}
+header {
+  border-bottom: 1px solid #d8ded4;
+}
+.bar,
+nav,
+.brand {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+.bar {
+  padding-block: 1.1rem;
+  justify-content: space-between;
+}
+.brand {
+  gap: 0.65rem;
+  font-size: 1.45rem;
+  letter-spacing: -0.04em;
+  font-weight: 800;
+  color: var(--brand-dark);
+}
+.brand span {
+  display: grid;
+  place-items: center;
+  width: 2.4rem;
+  height: 2.4rem;
+  border-radius: 0.6rem;
+  background: var(--brand);
+  color: white;
+  font-size: 0.9rem;
+  letter-spacing: 0.01em;
+}
+nav {
+  gap: clamp(0.8rem, 3vw, 2.25rem);
+}
+nav a {
+  color: var(--brand-dark);
+  text-decoration: none;
+  font-weight: 650;
+}
+nav a:hover {
+  text-decoration: underline;
+}
+.hero {
+  display: grid;
+  grid-template-columns: 0.94fr 1.06fr;
+  align-items: center;
+  gap: 2rem;
+  padding-block: clamp(2.75rem, 5vw, 5rem);
+}
+h1,
+h2 {
+  margin: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  letter-spacing: -0.045em;
+  font-weight: 500;
+  color: var(--brand-dark);
+  line-height: 1.05;
+}
+h1 {
+  margin-block: 1.05rem;
+  font-size: clamp(2.55rem, 5.3vw, 4.75rem);
+}
+em {
+  display: block;
+  color: #196656;
+}
+.intro {
+  color: #39535a;
+  font-size: clamp(1.1rem, 1.6vw, 1.3rem);
+  max-width: 30rem;
+  margin: 1.45rem 0 1.9rem;
+}
+.hero a {
+  padding: 0.95rem 1.35rem;
+  gap: 1.2rem;
+  line-height: 1.25;
+}
+.hero a span {
+  font-size: 1.35rem;
+  line-height: 1;
+}
+img {
+  width: 100%;
+  height: auto;
+}
+section {
+  padding-block: 3rem;
+}
+h2 {
+  font-size: clamp(2rem, 3vw, 2.6rem);
+}
+#programs {
+  background: #e4f0e9;
+}
+.program-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2.5rem;
+  margin-top: 2rem;
+}
+svg {
+  width: 2.15rem;
+  height: 2.15rem;
+  fill: none;
+  stroke: var(--brand);
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  stroke-width: 2;
+}
+h3 {
+  margin: 0.45rem 0;
+  font-size: 1.2rem;
+}
+article p,
+#privacy p {
+  color: #354e51;
+  max-width: 74ch;
+  margin-bottom: 0;
+}
+article p {
+  margin-top: 0;
+}
+@media (max-width: 760px) {
+  .hero,
+  .program-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.6rem;
+  }
+  img {
+    max-width: 30rem;
+    justify-self: center;
+  }
+  nav {
+    font-size: 0.93rem;
+  }
+}

@@ -2,11 +2,12 @@
   --brand: #174b52;
   --brand-dark: #10383e;
   --brand-soft: #e1eeec;
-  --accent: #b85d3c;
+  --accent: #9b4625;
   --canvas: #f5f7f6;
   --ink: #172f34;
   --ink-muted: #53696d;
-  --ink-subtle: #7b8d90;
+  --ink-subtle: #51666a;
+  --control-border: #627b7a;
   --line: #d5dfdd;
   --danger: #a33b3b;
   --shadow: 0 12px 35px rgb(20 55 60 / 10%);
@@ -28,7 +29,6 @@
 }
 
 html {
-  min-width: 320px;
   min-height: 100%;
 }
 
@@ -54,7 +54,46 @@ textarea {
 }
 
 :focus-visible {
-  outline: 3px solid #2e7f8d;
+  outline: 3px solid #06495d;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 3px white;
+}
+
+.skip-link {
+  position: fixed;
+  z-index: 100;
+  top: 0.6rem;
+  left: 0.6rem;
+  padding: 0.75rem 1rem;
+  color: var(--brand-dark);
+  background: white;
+  font-weight: 750;
+  transform: translateY(-150%);
+}
+.skip-link:focus {
+  transform: none;
+}
+main:focus-visible,
+section[tabindex="-1"]:focus-visible {
+  outline-offset: -3px;
+}
+main :where(div, section, article, form, fieldset, label, dl, dd, header) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+main :where(button, input, textarea, select) {
+  max-width: 100%;
+  min-width: 0;
+}
+input[type="checkbox"],
+input[type="radio"] {
+  width: 1.2rem;
+  height: 1.2rem;
+  accent-color: var(--brand);
+}
+::placeholder {
+  color: var(--ink-muted);
+  opacity: 1;
 }
 
 h1,
@@ -85,7 +124,7 @@ textarea {
   padding: 0.62rem 0.7rem;
   color: var(--ink);
   background: white;
-  border: 1px solid #aebfbc;
+  border: 1px solid var(--control-border);
   border-radius: 0.42rem;
 }
 
@@ -168,7 +207,7 @@ textarea.ng-invalid.ng-touched {
 .button--secondary {
   color: var(--brand-dark);
   background: white;
-  border-color: #9db5b1;
+  border-color: var(--control-border);
 }
 
 .button--quiet {
@@ -188,7 +227,16 @@ textarea.ng-invalid.ng-touched {
 }
 
 .table-wrap {
+  max-width: 100%;
   overflow-x: auto;
+}
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 3px solid Highlight;
+  }
+  .button {
+    border: 1px solid ButtonText;
+  }
 }
 
 table {
@@ -241,5 +289,7 @@ tbody th {
   *::after {
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
   }
 }

@@ -8,7 +8,10 @@ export type AsyncViewState = "loading" | "empty" | "error" | "forbidden";
   template: `
     <section
       class="state"
-      [attr.aria-live]="state() === 'loading' ? 'polite' : 'assertive'"
+      [attr.role]="
+        state() === 'error' || state() === 'forbidden' ? 'alert' : 'status'
+      "
+      aria-atomic="true"
     >
       <span class="state__icon" aria-hidden="true">{{ icon() }}</span>
       <h2>{{ title() }}</h2>

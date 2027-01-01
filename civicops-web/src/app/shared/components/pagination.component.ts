@@ -11,7 +11,7 @@ import {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <nav class="pager" aria-label="Pagination">
-      <p>
+      <p role="status" aria-atomic="true">
         Page {{ page() + 1 }} of {{ displayTotalPages() }} ·
         {{ totalElements() }} records
       </p>
@@ -38,6 +38,7 @@ import {
   styles: `
     .pager {
       display: flex;
+      flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
       gap: 1rem;
@@ -50,6 +51,7 @@ import {
     }
     .pager div {
       display: flex;
+      flex-wrap: wrap;
       gap: 0.5rem;
     }
     @media (max-width: 520px) {

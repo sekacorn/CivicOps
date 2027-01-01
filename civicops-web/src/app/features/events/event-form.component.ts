@@ -6,10 +6,16 @@ import { ApiError } from "../../core/models/api.models";
 import { EventType } from "../../core/models/operations.models";
 import { ApiErrorComponent } from "../../shared/components/api-error.component";
 import { EventApiService, EventMutation } from "./event-api.service";
+import { FormFeedbackDirective } from "../form-feedback.directive";
 
 @Component({
   selector: "cop-event-form",
-  imports: [ReactiveFormsModule, RouterLink, ApiErrorComponent],
+  imports: [
+    FormFeedbackDirective,
+    ReactiveFormsModule,
+    RouterLink,
+    ApiErrorComponent,
+  ],
   template: `<header class="page-header">
       <div>
         <p class="eyebrow">EVENTS</p>
@@ -19,7 +25,7 @@ import { EventApiService, EventMutation } from "./event-api.service";
       <a class="button button--secondary" routerLink="..">Cancel</a>
     </header>
     <cop-api-error [error]="error()" />
-    <form class="panel" [formGroup]="form" (ngSubmit)="save()">
+    <form copFormFeedback class="panel" [formGroup]="form" (ngSubmit)="save()">
       <label>Name<input formControlName="name" /></label
       ><label
         >Type<select formControlName="eventType">
@@ -161,13 +167,16 @@ export class EventFormComponent implements OnInit {
       });
   }
   save() {
+    const end = this.form.controls.endDateTime;
+    // Editing the start date can also resolve a previous range error.
+    if (end.hasError("dateRange")) end.updateValueAndValidity();
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       return;
     }
     const v = this.form.getRawValue();
     if (v.endDateTime <= v.startDateTime) {
-      this.form.controls.endDateTime.setErrors({ dateRange: true });
+      end.setErrors({ dateRange: true });
       return;
     }
     const payload: EventMutation = {

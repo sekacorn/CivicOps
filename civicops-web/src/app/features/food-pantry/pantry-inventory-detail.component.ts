@@ -12,10 +12,16 @@ import {
 import { OrganizationContextService } from "../../core/organization/organization-context.service";
 import { ApiErrorComponent } from "../../shared/components/api-error.component";
 import { FoodPantryApiService } from "./food-pantry-api.service";
+import { FormFeedbackDirective } from "../form-feedback.directive";
 
 @Component({
   selector: "cop-pantry-inventory-detail",
-  imports: [ReactiveFormsModule, RouterLink, ApiErrorComponent],
+  imports: [
+    FormFeedbackDirective,
+    ReactiveFormsModule,
+    RouterLink,
+    ApiErrorComponent,
+  ],
   template: `
     <a class="back-link" [routerLink]="['..', '..']">Back to pantry</a>
     <cop-api-error [error]="error()" />
@@ -48,7 +54,12 @@ import { FoodPantryApiService } from "./food-pantry-api.service";
         </div>
       </section>
       @if (canManage()) {
-        <form class="panel form-grid" [formGroup]="form" (ngSubmit)="adjust()">
+        <form
+          copFormFeedback
+          class="panel form-grid"
+          [formGroup]="form"
+          (ngSubmit)="adjust()"
+        >
           <h2>Adjust inventory</h2>
           <label
             >Type<select formControlName="adjustmentType">
@@ -66,14 +77,19 @@ import { FoodPantryApiService } from "./food-pantry-api.service";
           </button>
         </form>
       }
-      <section class="panel table-wrap">
-        <table>
+      <section
+        class="panel table-wrap"
+        tabindex="0"
+        role="region"
+        aria-label="Inventory transactions"
+      >
+        <table aria-label="Inventory transactions">
           <thead>
             <tr>
-              <th>Type</th>
-              <th>Quantity</th>
-              <th>Occurred</th>
-              <th>Notes</th>
+              <th scope="col">Type</th>
+              <th scope="col">Quantity</th>
+              <th scope="col">Occurred</th>
+              <th scope="col">Notes</th>
             </tr>
           </thead>
           <tbody>
@@ -82,7 +98,7 @@ import { FoodPantryApiService } from "./food-pantry-api.service";
               track transaction.id
             ) {
               <tr>
-                <td>{{ transaction.transactionType }}</td>
+                <th scope="row">{{ transaction.transactionType }}</th>
                 <td>{{ transaction.quantity }}</td>
                 <td>{{ transaction.occurredAt }}</td>
                 <td>{{ transaction.notes || "—" }}</td>

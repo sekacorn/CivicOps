@@ -15,10 +15,12 @@ import { OrganizationContextService } from "../../core/organization/organization
 import { ApiErrorComponent } from "../../shared/components/api-error.component";
 import { StatusBadgeComponent } from "../../shared/components/status-badge.component";
 import { ScholarshipApiService } from "./scholarship-api.service";
+import { FormFeedbackDirective } from "../form-feedback.directive";
 
 @Component({
   selector: "cop-scholarship-application-detail",
   imports: [
+    FormFeedbackDirective,
     ReactiveFormsModule,
     RouterLink,
     ApiErrorComponent,
@@ -105,6 +107,7 @@ import { ScholarshipApiService } from "./scholarship-api.service";
           </button>
         </div>
         <form
+          copFormFeedback
           class="panel form-grid"
           [formGroup]="reviewerForm"
           (ngSubmit)="assignReviewer()"
@@ -121,6 +124,7 @@ import { ScholarshipApiService } from "./scholarship-api.service";
           </button>
         </form>
         <form
+          copFormFeedback
           class="panel form-grid"
           [formGroup]="documentForm"
           (ngSubmit)="addDocument()"
@@ -145,6 +149,7 @@ import { ScholarshipApiService } from "./scholarship-api.service";
           </button>
         </form>
         <form
+          copFormFeedback
           class="panel form-grid"
           [formGroup]="awardForm"
           (ngSubmit)="createAward()"

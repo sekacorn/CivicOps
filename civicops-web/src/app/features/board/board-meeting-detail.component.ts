@@ -17,10 +17,12 @@ import { OrganizationContextService } from "../../core/organization/organization
 import { ApiErrorComponent } from "../../shared/components/api-error.component";
 import { StatusBadgeComponent } from "../../shared/components/status-badge.component";
 import { BoardApiService } from "./board-api.service";
+import { FormFeedbackDirective } from "../form-feedback.directive";
 
 @Component({
   selector: "cop-board-meeting-detail",
   imports: [
+    FormFeedbackDirective,
     ReactiveFormsModule,
     RouterLink,
     ApiErrorComponent,
@@ -86,6 +88,7 @@ import { BoardApiService } from "./board-api.service";
       }
       @if (canBoardMember()) {
         <form
+          copFormFeedback
           class="panel compact-form"
           [formGroup]="selfAttendanceForm"
           (ngSubmit)="saveSelfAttendance()"
@@ -104,6 +107,7 @@ import { BoardApiService } from "./board-api.service";
       }
       @if (canManage()) {
         <form
+          copFormFeedback
           class="panel form-grid"
           [formGroup]="agendaForm"
           (ngSubmit)="createAgendaItem()"
@@ -125,6 +129,7 @@ import { BoardApiService } from "./board-api.service";
           </button>
         </form>
         <form
+          copFormFeedback
           class="panel form-grid"
           [formGroup]="motionForm"
           (ngSubmit)="createMotion()"
@@ -182,12 +187,16 @@ import { BoardApiService } from "./board-api.service";
       </section>
       @if (canManage()) {
         <form
+          copFormFeedback
           class="panel minutes"
           [formGroup]="minutesForm"
           (ngSubmit)="saveMinutes()"
         >
-          <h2>Minutes</h2>
-          <textarea formControlName="content"></textarea>
+          <h2 id="minutes-title">Minutes</h2>
+          <textarea
+            aria-labelledby="minutes-title"
+            formControlName="content"
+          ></textarea>
           <div class="actions">
             <button class="button button--primary">Save minutes</button>
             @if (minutes(); as minutes) {
@@ -260,7 +269,6 @@ import { BoardApiService } from "./board-api.service";
       gap: 0.75rem;
       padding: 0.65rem 0;
       border-bottom: 1px solid var(--line);
-      text-decoration: none;
     }
     .minutes textarea {
       min-height: 12rem;

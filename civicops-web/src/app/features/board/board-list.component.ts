@@ -19,10 +19,12 @@ import { AsyncStateComponent } from "../../shared/components/async-state.compone
 import { PaginationComponent } from "../../shared/components/pagination.component";
 import { StatusBadgeComponent } from "../../shared/components/status-badge.component";
 import { BoardApiService } from "./board-api.service";
+import { FormFeedbackDirective } from "../form-feedback.directive";
 
 @Component({
   selector: "cop-board-list",
   imports: [
+    FormFeedbackDirective,
     ReactiveFormsModule,
     RouterLink,
     ApiErrorComponent,
@@ -43,6 +45,7 @@ import { BoardApiService } from "./board-api.service";
       @if (canManage()) {
         <button
           class="button button--primary"
+          [attr.aria-expanded]="showMeeting()"
           (click)="showMeeting.set(!showMeeting())"
         >
           New meeting
@@ -77,6 +80,7 @@ import { BoardApiService } from "./board-api.service";
     }
     @if (canManage() && showMeeting()) {
       <form
+        copFormFeedback
         class="panel form-grid"
         [formGroup]="meetingForm"
         (ngSubmit)="createMeeting()"
@@ -110,6 +114,7 @@ import { BoardApiService } from "./board-api.service";
     }
     @if (canManage() && showMember()) {
       <form
+        copFormFeedback
         class="panel form-grid"
         [formGroup]="memberForm"
         (ngSubmit)="createMember()"
@@ -140,6 +145,7 @@ import { BoardApiService } from "./board-api.service";
         <button
           type="button"
           class="button button--quiet"
+          [attr.aria-expanded]="showMember()"
           (click)="showMember.set(!showMember())"
         >
           New member
@@ -155,15 +161,20 @@ import { BoardApiService } from "./board-api.service";
       />
     } @else if (meetings()) {
       @let page = meetings()!;
-      <section class="panel table-wrap">
-        <table>
+      <section
+        class="panel table-wrap"
+        tabindex="0"
+        role="region"
+        aria-label="Board meetings"
+      >
+        <table aria-label="Board meetings">
           <thead>
             <tr>
-              <th>Meeting</th>
-              <th>Type</th>
-              <th>Start</th>
-              <th>Status</th>
-              <th>Quorum</th>
+              <th scope="col">Meeting</th>
+              <th scope="col">Type</th>
+              <th scope="col">Start</th>
+              <th scope="col">Status</th>
+              <th scope="col">Quorum</th>
             </tr>
           </thead>
           <tbody>
@@ -273,7 +284,6 @@ import { BoardApiService } from "./board-api.service";
     .stack-list span {
       padding: 0.65rem 0;
       border-bottom: 1px solid var(--line);
-      text-decoration: none;
     }
     @media (max-width: 960px) {
       .metrics,

@@ -19,10 +19,12 @@ import { AsyncStateComponent } from "../../shared/components/async-state.compone
 import { ConfirmationDialogComponent } from "../../shared/components/confirmation-dialog.component";
 import { StatusBadgeComponent } from "../../shared/components/status-badge.component";
 import { CaseApiService } from "./case-api.service";
+import { FormFeedbackDirective } from "../form-feedback.directive";
 
 @Component({
   selector: "cop-case-detail",
   imports: [
+    FormFeedbackDirective,
     ReactiveFormsModule,
     RouterLink,
     ApiErrorComponent,
@@ -101,7 +103,12 @@ import { CaseApiService } from "./case-api.service";
               </button>
             }
           </div>
-          <form class="inline" [formGroup]="assignForm" (ngSubmit)="assign()">
+          <form
+            copFormFeedback
+            class="inline"
+            [formGroup]="assignForm"
+            (ngSubmit)="assign()"
+          >
             <label
               >Eligible worker user ID<input formControlName="userId" /></label
             ><button
@@ -120,7 +127,12 @@ import { CaseApiService } from "./case-api.service";
       <div class="columns">
         <section class="panel">
           <h2>Append note</h2>
-          <form class="stack" [formGroup]="noteForm" (ngSubmit)="addNote()">
+          <form
+            copFormFeedback
+            class="stack"
+            [formGroup]="noteForm"
+            (ngSubmit)="addNote()"
+          >
             <label
               >Type<select formControlName="noteType">
                 @for (t of noteTypes; track t) {
@@ -155,7 +167,12 @@ import { CaseApiService } from "./case-api.service";
         </section>
         <section class="panel">
           <h2>Tasks</h2>
-          <form class="stack" [formGroup]="taskForm" (ngSubmit)="addTask()">
+          <form
+            copFormFeedback
+            class="stack"
+            [formGroup]="taskForm"
+            (ngSubmit)="addTask()"
+          >
             <label>Title<input formControlName="title" /></label
             ><label
               >Due date<input type="date" formControlName="dueDate" /></label
@@ -208,6 +225,7 @@ import { CaseApiService } from "./case-api.service";
       <section class="panel services">
         <h2>Service records</h2>
         <form
+          copFormFeedback
           class="service-form"
           [formGroup]="serviceForm"
           (ngSubmit)="addService()"
@@ -239,15 +257,20 @@ import { CaseApiService } from "./case-api.service";
             Record service
           </button>
         </form>
-        <div class="table-wrap">
-          <table>
+        <div
+          class="table-wrap"
+          tabindex="0"
+          role="region"
+          aria-label="Services provided"
+        >
+          <table aria-label="Services provided">
             <thead>
               <tr>
-                <th>Date</th>
-                <th>Service</th>
-                <th>Description</th>
-                <th>Quantity</th>
-                <th>Value</th>
+                <th scope="col">Date</th>
+                <th scope="col">Service</th>
+                <th scope="col">Description</th>
+                <th scope="col">Quantity</th>
+                <th scope="col">Value</th>
               </tr>
             </thead>
             <tbody>

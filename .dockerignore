@@ -3,8 +3,14 @@
 .idea
 .vscode
 .env
+.env.*
+backups
 target
 civicops-web/node_modules
 civicops-web/dist
+civicops-web/.angular
+civicops-web/test-results
+civicops-web/playwright-report
+civicops-web/sbom.cdx.json
 *.log
 *.tmp

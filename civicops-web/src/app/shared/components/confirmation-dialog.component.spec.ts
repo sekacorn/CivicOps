@@ -44,11 +44,40 @@ describe("ConfirmationDialogComponent", () => {
     fixture.detectChanges();
     tick(50);
     expect(document.activeElement?.textContent?.trim()).toBe("Cancel");
-    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    const escape = new KeyboardEvent("keydown", {
+      key: "Escape",
+      cancelable: true,
+    });
+    document.dispatchEvent(escape);
     expect(cancelled).toBe(true);
+    expect(escape.defaultPrevented).toBe(true);
     fixture.destroy();
     expect(document.activeElement).toBe(outside);
     fixture.nativeElement.remove();
     outside.remove();
+  }));
+
+  it("wraps focus for Shift+Tab and Tab without a delayed focus reset", fakeAsync(() => {
+    const fixture = TestBed.createComponent(ConfirmationDialogComponent);
+    fixture.componentRef.setInput("title", "Reverse donation?");
+    fixture.componentRef.setInput("message", "Continue?");
+    fixture.detectChanges();
+    const [cancel, confirm] = fixture.nativeElement.querySelectorAll("button");
+
+    const tab = (shiftKey: boolean) => {
+      const event = new KeyboardEvent("keydown", {
+        key: "Tab",
+        shiftKey,
+        cancelable: true,
+      });
+      document.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+    };
+    expect(document.activeElement).toBe(cancel);
+    tab(true);
+    tick(60);
+    expect(document.activeElement).toBe(confirm);
+    tab(false);
+    expect(document.activeElement).toBe(cancel);
   }));
 });

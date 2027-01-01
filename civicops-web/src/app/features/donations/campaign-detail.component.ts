@@ -15,10 +15,12 @@ import { ApiErrorComponent } from "../../shared/components/api-error.component";
 import { ConfirmationDialogComponent } from "../../shared/components/confirmation-dialog.component";
 import { StatusBadgeComponent } from "../../shared/components/status-badge.component";
 import { DonationApiService } from "./donation-api.service";
+import { FormFeedbackDirective } from "../form-feedback.directive";
 
 @Component({
   selector: "cop-campaign-detail",
   imports: [
+    FormFeedbackDirective,
     CurrencyPipe,
     ReactiveFormsModule,
     RouterLink,
@@ -89,6 +91,7 @@ import { DonationApiService } from "./donation-api.service";
             }
             <button
               class="button button--secondary"
+              [attr.aria-expanded]="showGift()"
               (click)="showGift.set(!showGift())"
             >
               Record donation
@@ -96,7 +99,12 @@ import { DonationApiService } from "./donation-api.service";
           </div>
         </section>
         @if (c.status === "DRAFT" || c.status === "ACTIVE") {
-          <form class="panel" [formGroup]="editForm" (ngSubmit)="update()">
+          <form
+            copFormFeedback
+            class="panel"
+            [formGroup]="editForm"
+            (ngSubmit)="update()"
+          >
             <h2>Edit campaign</h2>
             <label>Name<input formControlName="name" /></label
             ><label
@@ -120,7 +128,12 @@ import { DonationApiService } from "./donation-api.service";
         }
       }
       @if (showGift()) {
-        <form class="panel" [formGroup]="form" (ngSubmit)="record()">
+        <form
+          copFormFeedback
+          class="panel"
+          [formGroup]="form"
+          (ngSubmit)="record()"
+        >
           <h2>Record campaign donation</h2>
           <label
             >Amount<input

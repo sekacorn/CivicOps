@@ -45,8 +45,10 @@ import {
   `,
   styles: `
     dialog {
-      width: min(30rem, 100%);
-      padding: 1.5rem;
+      width: min(30rem, calc(100% - 2rem));
+      max-height: calc(100dvh - 2rem);
+      overflow: auto;
+      padding: clamp(1rem, 4vw, 1.5rem);
       background: white;
       border: 0;
       border-radius: 0.7rem;
@@ -60,8 +62,18 @@ import {
     }
     div {
       display: flex;
+      flex-wrap: wrap;
       justify-content: flex-end;
       gap: 0.75rem;
+    }
+    button {
+      max-width: 100%;
+      overflow-wrap: anywhere;
+    }
+    @media (forced-colors: active) {
+      dialog {
+        border: 2px solid CanvasText;
+      }
     }
   `,
 })
@@ -72,7 +84,6 @@ export class ConfirmationDialogComponent implements AfterViewInit, OnDestroy {
   private dialog!: ElementRef<HTMLDialogElement>;
   private readonly previouslyFocused =
     document.activeElement as HTMLElement | null;
-  private focusTimer: ReturnType<typeof setTimeout> | undefined;
   readonly title = input.required<string>();
   readonly message = input.required<string>();
   readonly confirmLabel = input("Confirm");
@@ -80,12 +91,6 @@ export class ConfirmationDialogComponent implements AfterViewInit, OnDestroy {
   readonly cancelled = output<void>();
 
   ngAfterViewInit(): void {
-    // Defer until the click that opened the dialog has completed. Otherwise,
-    // the browser can return focus to the invoking button after this hook.
-    this.focusTimer = setTimeout(
-      () => this.cancelButton.nativeElement.focus(),
-      50,
-    );
     try {
       if (typeof this.dialog.nativeElement.showModal === "function") {
         this.dialog.nativeElement.showModal();
@@ -97,35 +102,34 @@ export class ConfirmationDialogComponent implements AfterViewInit, OnDestroy {
       // labelled dialog and explicit focus management as a safe fallback.
       this.dialog.nativeElement.setAttribute("open", "");
     }
+    // Never reset focus on a timer after the user has begun tabbing.
+    this.cancelButton.nativeElement.focus();
   }
 
   ngOnDestroy(): void {
-    if (this.focusTimer !== undefined) clearTimeout(this.focusTimer);
-    this.previouslyFocused?.focus();
+    this.dialog.nativeElement.close?.();
+    if (this.previouslyFocused?.isConnected) this.previouslyFocused.focus();
   }
 
-  @HostListener("document:keydown.escape")
-  cancelOnEscape(): void {
-    this.cancelled.emit();
-  }
-
+  @HostListener("document:keydown.escape", ["$event"])
   cancelDialog(event: Event): void {
+    // Prevent Escape from triggering a second cancellation via native dialog handling.
     event.preventDefault();
     this.cancelled.emit();
   }
 
-  @HostListener("document:keydown.tab", ["$event"])
+  @HostListener("document:keydown", ["$event"])
   trapFocus(event: Event): void {
-    if (!(event instanceof KeyboardEvent)) return;
-    const buttons = Array.from(
-      this.cancelButton.nativeElement
-        .closest("dialog")
-        ?.querySelectorAll("button") ?? [],
-    );
+    if (!(event instanceof KeyboardEvent) || event.key !== "Tab") return;
+    const dialog = this.dialog.nativeElement;
+    const buttons = dialog.querySelectorAll("button");
     if (buttons.length < 2) return;
     const first = buttons[0];
     const last = buttons[buttons.length - 1];
-    if (event.shiftKey && document.activeElement === first) {
+    if (!dialog.contains(document.activeElement)) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+    } else if (event.shiftKey && document.activeElement === first) {
       event.preventDefault();
       last.focus();
     } else if (!event.shiftKey && document.activeElement === last) {

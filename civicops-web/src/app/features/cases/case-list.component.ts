@@ -20,10 +20,12 @@ import { AsyncStateComponent } from "../../shared/components/async-state.compone
 import { PaginationComponent } from "../../shared/components/pagination.component";
 import { StatusBadgeComponent } from "../../shared/components/status-badge.component";
 import { CaseApiService } from "./case-api.service";
+import { FormFeedbackDirective } from "../form-feedback.directive";
 
 @Component({
   selector: "cop-case-list",
   imports: [
+    FormFeedbackDirective,
     ReactiveFormsModule,
     RouterLink,
     ApiErrorComponent,
@@ -65,13 +67,18 @@ import { CaseApiService } from "./case-api.service";
       <section class="report-columns">
         <article class="panel">
           <h2>Services by type</h2>
-          <div class="table-wrap">
-            <table>
+          <div
+            class="table-wrap"
+            tabindex="0"
+            role="region"
+            aria-label="Services by type"
+          >
+            <table aria-label="Services by type">
               <thead>
                 <tr>
-                  <th>Service</th>
-                  <th>Records</th>
-                  <th>Value</th>
+                  <th scope="col">Service</th>
+                  <th scope="col">Records</th>
+                  <th scope="col">Value</th>
                 </tr>
               </thead>
               <tbody>
@@ -89,14 +96,19 @@ import { CaseApiService } from "./case-api.service";
         @if (canManage()) {
           <article class="panel">
             <h2>Worker workload</h2>
-            <div class="table-wrap">
-              <table>
+            <div
+              class="table-wrap"
+              tabindex="0"
+              role="region"
+              aria-label="Worker workload"
+            >
+              <table aria-label="Worker workload">
                 <thead>
                   <tr>
-                    <th>Worker</th>
-                    <th>Open</th>
-                    <th>In progress</th>
-                    <th>On hold</th>
+                    <th scope="col">Worker</th>
+                    <th scope="col">Open</th>
+                    <th scope="col">In progress</th>
+                    <th scope="col">On hold</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -129,12 +141,14 @@ import { CaseApiService } from "./case-api.service";
           <button
             class="button button--secondary"
             type="button"
+            [attr.aria-expanded]="showClient()"
             (click)="showClient.set(!showClient())"
           >
             New client</button
           ><button
             class="button button--primary"
             type="button"
+            [attr.aria-expanded]="showCase()"
             (click)="showCase.set(!showCase())"
           >
             New case
@@ -142,22 +156,17 @@ import { CaseApiService } from "./case-api.service";
         </div>
         @if (showClient()) {
           <form
+            copFormFeedback
             class="panel form-grid"
             [formGroup]="clientForm"
             (ngSubmit)="createClient()"
           >
             <h2>Create client</h2>
             <label for="client-first"
-              >First name<input
-                id="client-first"
-                formControlName="firstName"
-                [attr.aria-invalid]="clientForm.controls.firstName.invalid"
+              >First name<input id="client-first" formControlName="firstName"
             /></label>
             <label for="client-last"
-              >Last name<input
-                id="client-last"
-                formControlName="lastName"
-                [attr.aria-invalid]="clientForm.controls.lastName.invalid"
+              >Last name<input id="client-last" formControlName="lastName"
             /></label>
             <label
               >Preferred name<input formControlName="preferredName" /></label
@@ -177,6 +186,7 @@ import { CaseApiService } from "./case-api.service";
         }
         @if (showCase()) {
           <form
+            copFormFeedback
             class="panel form-grid"
             [formGroup]="caseForm"
             (ngSubmit)="createCase()"
@@ -251,16 +261,21 @@ import { CaseApiService } from "./case-api.service";
         <cop-async-state state="empty" detail="No cases match these filters." />
       } @else if (cases()) {
         @let page = cases()!;
-        <section class="panel table-wrap">
-          <table>
+        <section
+          class="panel table-wrap"
+          tabindex="0"
+          role="region"
+          aria-label="Cases"
+        >
+          <table aria-label="Cases">
             <thead>
               <tr>
-                <th>Case</th>
-                <th>Client</th>
-                <th>Type</th>
-                <th>Priority</th>
-                <th>Status</th>
-                <th>Opened</th>
+                <th scope="col">Case</th>
+                <th scope="col">Client</th>
+                <th scope="col">Type</th>
+                <th scope="col">Priority</th>
+                <th scope="col">Status</th>
+                <th scope="col">Opened</th>
               </tr>
             </thead>
             <tbody>
@@ -297,13 +312,18 @@ import { CaseApiService } from "./case-api.service";
             Privacy-safe summaries only. Contact information is never included
             in this table.
           </p>
-          <div class="table-wrap">
-            <table>
+          <div
+            class="table-wrap"
+            tabindex="0"
+            role="region"
+            aria-label="Client directory"
+          >
+            <table aria-label="Client directory">
               <thead>
                 <tr>
-                  <th>Client</th>
-                  <th>Reference</th>
-                  <th>Status</th>
+                  <th scope="col">Client</th>
+                  <th scope="col">Reference</th>
+                  <th scope="col">Status</th>
                 </tr>
               </thead>
               <tbody>

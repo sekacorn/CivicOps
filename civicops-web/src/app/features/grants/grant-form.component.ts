@@ -8,10 +8,12 @@ import { ApiErrorService } from "../../core/http/api-error.service";
 import { ApiError } from "../../core/models/api.models";
 import { GrantMutation } from "../../core/models/grant.models";
 import { GrantApiService } from "./grant-api.service";
+import { FormFeedbackDirective } from "../form-feedback.directive";
 
 @Component({
   selector: "cop-grant-form",
   imports: [
+    FormFeedbackDirective,
     ReactiveFormsModule,
     RouterLink,
     ApiErrorComponent,
@@ -39,6 +41,7 @@ import { GrantApiService } from "./grant-api.service";
     } @else {
       <cop-api-error [error]="error()" />
       <form
+        copFormFeedback
         class="panel grant-form"
         [formGroup]="form"
         (ngSubmit)="save()"
@@ -47,18 +50,10 @@ import { GrantApiService } from "./grant-api.service";
         <div class="field field--wide">
           <label for="grantName">Grant name</label
           ><input id="grantName" formControlName="grantName" />
-          @if (invalid("grantName")) {
-            <p class="field-error">
-              Grant name is required and must be 200 characters or fewer.
-            </p>
-          }
         </div>
         <div class="field">
           <label for="grantorName">Grantor</label
           ><input id="grantorName" formControlName="grantorName" />
-          @if (invalid("grantorName")) {
-            <p class="field-error">Grantor is required.</p>
-          }
         </div>
         <div class="field">
           <label for="grantNumber">Grant number</label
@@ -73,9 +68,6 @@ import { GrantApiService } from "./grant-api.service";
             step="0.01"
             formControlName="awardAmount"
           />
-          @if (invalid("awardAmount")) {
-            <p class="field-error">Enter an amount of zero or more.</p>
-          }
         </div>
         <div class="field">
           <label for="applicationDeadline">Application deadline</label
@@ -115,9 +107,11 @@ import { GrantApiService } from "./grant-api.service";
         >
         @if (form.controls.restricted.value) {
           <div class="field field--wide">
-            <label for="restrictionDescription">Restriction description</label
+            <label for="restrictionDescription"
+              >Restriction description (required)</label
             ><textarea
               id="restrictionDescription"
+              aria-required="true"
               rows="2"
               formControlName="restrictionDescription"
             ></textarea>
@@ -137,9 +131,6 @@ import { GrantApiService } from "./grant-api.service";
             type="email"
             formControlName="primaryContactEmail"
           />
-          @if (invalid("primaryContactEmail")) {
-            <p class="field-error">Enter a valid email address.</p>
-          }
         </div>
         <div class="field field--wide">
           <label for="notes">Internal notes</label
@@ -257,20 +248,21 @@ export class GrantFormComponent implements OnInit {
     });
   }
 
-  invalid(name: keyof typeof this.form.controls): boolean {
-    const control = this.form.controls[name];
-    return control.touched && control.invalid;
-  }
-
   save(): void {
+    const restriction = this.form.controls.restrictionDescription;
+    if (
+      !this.form.controls.restricted.value &&
+      restriction.hasError("required")
+    )
+      restriction.updateValueAndValidity();
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       return;
     }
     const value = this.form.getRawValue();
     if (value.restricted && !value.restrictionDescription.trim()) {
-      this.form.controls.restrictionDescription.setErrors({ required: true });
-      this.form.controls.restrictionDescription.markAsTouched();
+      restriction.setErrors({ required: true });
+      restriction.markAsTouched();
       return;
     }
     const mutation: GrantMutation = {

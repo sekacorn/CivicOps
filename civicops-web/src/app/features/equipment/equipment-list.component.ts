@@ -19,10 +19,12 @@ import { AsyncStateComponent } from "../../shared/components/async-state.compone
 import { PaginationComponent } from "../../shared/components/pagination.component";
 import { StatusBadgeComponent } from "../../shared/components/status-badge.component";
 import { EquipmentApiService } from "./equipment-api.service";
+import { FormFeedbackDirective } from "../form-feedback.directive";
 
 @Component({
   selector: "cop-equipment-list",
   imports: [
+    FormFeedbackDirective,
     ReactiveFormsModule,
     RouterLink,
     ApiErrorComponent,
@@ -40,6 +42,7 @@ import { EquipmentApiService } from "./equipment-api.service";
       @if (canManage()) {
         <button
           class="button button--primary"
+          [attr.aria-expanded]="showAsset()"
           (click)="showAsset.set(!showAsset())"
         >
           New asset
@@ -74,6 +77,7 @@ import { EquipmentApiService } from "./equipment-api.service";
       <div class="actions">
         <button
           class="button button--secondary"
+          [attr.aria-expanded]="showCategory()"
           (click)="showCategory.set(!showCategory())"
         >
           New category
@@ -81,6 +85,7 @@ import { EquipmentApiService } from "./equipment-api.service";
       </div>
       @if (showCategory()) {
         <form
+          copFormFeedback
           class="panel compact"
           [formGroup]="categoryForm"
           (ngSubmit)="createCategory()"
@@ -98,6 +103,7 @@ import { EquipmentApiService } from "./equipment-api.service";
       }
       @if (showAsset()) {
         <form
+          copFormFeedback
           class="panel form-grid"
           [formGroup]="assetForm"
           (ngSubmit)="createAsset()"
@@ -172,16 +178,21 @@ import { EquipmentApiService } from "./equipment-api.service";
       />
     } @else if (assets()) {
       @let p = assets()!;
-      <section class="panel table-wrap">
-        <table>
+      <section
+        class="panel table-wrap"
+        tabindex="0"
+        role="region"
+        aria-label="Equipment inventory"
+      >
+        <table aria-label="Equipment inventory">
           <thead>
             <tr>
-              <th>Asset</th>
-              <th>Name</th>
-              <th>Category</th>
-              <th>Condition</th>
-              <th>Status</th>
-              <th>Location</th>
+              <th scope="col">Asset</th>
+              <th scope="col">Name</th>
+              <th scope="col">Category</th>
+              <th scope="col">Condition</th>
+              <th scope="col">Status</th>
+              <th scope="col">Location</th>
             </tr>
           </thead>
           <tbody>
