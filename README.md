@@ -2,6 +2,30 @@
 
 Open-source operations platform for nonprofits and community organizations.
 
+## See CivicOps in action
+
+### Public landing page
+
+Visit [the home page](http://localhost:4200/) after [starting CivicOps](#clone-and-run-installation). Visitors can explore the programs and read privacy information before signing in.
+
+![CivicOps landing page introducing volunteer coordination, grant management and community services](docs/screenshots/landing.png)
+
+### Demo administrator dashboard
+
+This example uses a fictional nonprofit and synthetic records in a local PostgreSQL database. The dashboard shows $180,000 awarded, $56,750 spent and two reports due in the next 30 days. A new installation starts without a demo account or seeded financial data.
+
+![Avery Morgan’s dashboard for Harbor Community Network with four grants, three active grants and a remaining balance of $123,250](docs/screenshots/demo-dashboard.png)
+
+## Before using real records
+
+These guides help nonprofits evaluate CivicOps. The project has no formal accessibility certification, security accreditation or declaration of EU conformity.
+
+| Review | What to check |
+| --- | --- |
+| [Section 508 and WCAG 2.1 AA](docs/ACCESSIBILITY.md) | Automated coverage, keyboard and screen-reader checks, and evidence for an Accessibility Conformance Report |
+| [Security and NIST CSF 2.0](docs/SECURITY.md) | Enrollment, HTTPS, access reviews, incident response and backup recovery |
+| [GDPR and the EU Cyber Resilience Act](docs/EU_READINESS.md) | Privacy notices, retention, rights requests, software distribution, security updates and reporting |
+
 ## Overview
 
 CivicOps is a modular monolith: one application with explicit domain boundaries, shared operational foundations, and a path to extraction only when operational needs justify it.
@@ -72,7 +96,7 @@ If you are testing from a fork, use your fork URL instead.
 
 ### 2. Create a local environment file
 
-Copy the placeholder file and replace the placeholder values with values unique to this installation:
+Copy the example file and fill in both blank secrets with values unique to this installation.
 
 ```bash
 cp .env.example .env
@@ -98,7 +122,9 @@ PowerShell:
 [Convert]::ToBase64String([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(48))
 ```
 
-Set `CIVICOPS_DATABASE_PASSWORD` to a different strong random value. Do not commit `.env`; it is ignored by Git. The committed `.env.example` contains placeholders only.
+Set `CIVICOPS_DATABASE_PASSWORD` to a different strong random value. Keep `.env` private and out of Git. Compose rejects empty secrets.
+
+Before collecting personal data, publish your organization's privacy notice. Set the `civicops-privacy-notice` meta tag in [index.html](civicops-web/src/index.html) to its HTTPS URL and rebuild. Test the **Privacy & access** link from both the home and sign-in pages. Share the notice separately with people who do not use the app.
 
 ### 3. Start CivicOps
 
@@ -111,6 +137,8 @@ Wait for the services to become healthy:
 ```bash
 docker compose ps
 ```
+
+Compose binds the published ports to IPv4 loopback. For remote staff, use an HTTPS reverse proxy and follow the [deployment safeguards](docs/SECURITY.md#before-entering-real-records).
 
 Open the application at:
 
@@ -222,6 +250,7 @@ Prerequisites: Java 21, Maven 3.9+, Node 22+, Docker Desktop.
 
 ```powershell
 Copy-Item .env.example .env
+# Fill in the database password and JWT signing secret in .env before starting.
 docker compose up --build
 ```
 
@@ -239,7 +268,7 @@ Required and optional authentication variables:
 - `CIVICOPS_DATABASE_PASSWORD`: database password; required by Docker Compose and should be externalized for every deployment
 - `CIVICOPS_GRANT_REPORT_NARRATIVE_PROVIDER`: optional; defaults to `deterministic`
 
-The application fails at startup when the signing secret is absent or too short. `.env.example` contains placeholders only and `.env` is ignored.
+The application fails at startup when the signing secret is absent or too short. `.env.example` leaves both secrets blank and Git ignores `.env`.
 
 Build and verify with `mvn clean test` and `mvn verify`. Run directly with `mvn spring-boot:run`, or build the release image with `docker compose up --build`. Flyway applies immutable migrations at startup and Hibernate validates, rather than creates, the schema. Collection endpoints return the stable `PageResponse` envelope (`content`, `page`, `size`, `totalElements`, `totalPages`, `first`, `last`). Errors use a consistent timestamp/status/code/message/path contract with optional validation field errors.
 
@@ -253,11 +282,13 @@ npm start
 npm run lint
 npm test
 npm run build
+npx playwright install chromium
+npm run test:a11y
 ```
 
 The development server uses `proxy.conf.json` to forward `/api` to `http://localhost:8080`; application services use the environment-provided `/api/v1` base path and do not embed localhost URLs. Production output is written to `civicops-web/dist/civicops-web/browser`. The frontend container serves that directory through Nginx, falls back to `index.html` for Angular routes, and proxies `/api/` to `civicops-api:8080` for same-origin deployment.
 
-Login stores the backend-provided access and refresh tokens behind `TokenStorageService`. The HTTP interceptor adds Bearer credentials only to CivicOps API requests. Concurrent `401` responses share one refresh request so rotating refresh tokens cannot race; refresh failure clears the session and returns the user to `/login`. Startup validates persisted credentials through `/auth/me`, loads active organizations and current-user memberships, and rejects a stale selected organization.
+Login keeps access and refresh tokens and the selected organization in tab-scoped session storage. If storage is blocked, the session lasts until the page reloads. Upgrading clears the previous CivicOps persistent storage keys, so users should sign in again. The HTTP interceptor adds Bearer credentials to CivicOps API requests. Concurrent `401` responses share one refresh request. Refresh failure clears the session and returns the user to `/login`. Protected routes validate the session through `/auth/me` and load active memberships. Always log out on shared devices.
 
 Phase 15 provides the authenticated application shell, organization switching, role-aware navigation, stable API error and pagination handling, a truthful grant dashboard, and the complete Grant workflow. Phase 16.1 adds organization-scoped Angular workflows for Grant Reporting, Volunteers, Events, and Donations. Phase 16.2 adds Cases, Equipment, and Facilities. Phase 16.3 adds Scholarships, Food Pantry, and Board Management. These screens preserve backend lifecycle commands, privacy-safe summaries, backend-authoritative capacity, financial, inventory, governance, Case, and utilization reporting, immutable historical records, and Facility/Pantry timezone semantics. See [frontend architecture](docs/FRONTEND_ARCHITECTURE.md).
 
