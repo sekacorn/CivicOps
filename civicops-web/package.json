@@ -27,7 +27,7 @@
   "devDependencies": {
     "@analogjs/vite-plugin-angular": "^2.7.2",
     "@analogjs/vitest-angular": "^2.7.2",
-    "@angular/build": "21.2.34",
+    "@angular/build": "22.3.2",
     "@angular/cli": "21.2.34",
     "@angular/compiler-cli": "21.2.28",
     "@angular/platform-browser-dynamic": "21.2.28",
