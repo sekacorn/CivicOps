@@ -180,6 +180,51 @@ describe("Volunteer work", () => {
     http.verify();
   });
 
+  it("describes attendance actions and retains focus only on the affected shift", () => {
+    const { request, http, staff, button, render, root } = setup(
+      "VOLUNTEER_COORDINATOR",
+    );
+    staff();
+    button("Ada Test").click();
+    request("/volunteers/profile").flush(profile);
+    render();
+    const shifts = () => request("/volunteers/profile/assignments");
+    const later = { ...row, id: "later", shiftTitle: "Serve lunch" };
+    shifts().flush(page([row, later]));
+    render();
+    const checkIn = button("Check in");
+    const card = checkIn.closest("article");
+    const description = checkIn.getAttribute("aria-describedby")!;
+    expect(document.getElementById(description)?.textContent).toContain(
+      row.shiftTitle,
+    );
+    checkIn.focus();
+    checkIn.click();
+    render();
+    expect(checkIn.getAttribute("aria-disabled")).toBe("true");
+    expect(document.activeElement).toBe(checkIn);
+    checkIn.click();
+    request("/volunteer-assignments/assignment/check-in").flush({});
+    const checkedIn = { ...row, checkedInAt: "2026-05-01T12:00:00Z" };
+    shifts().flush(page([checkedIn, later]));
+    render();
+    expect(document.activeElement).toBe(card);
+    expect(card?.textContent).toContain("Checked in");
+    const checkOut = button("Check out");
+    expect(checkOut.getAttribute("aria-describedby")).toBe(description);
+    checkOut.focus();
+    checkOut.click();
+    request("/volunteer-assignments/assignment/check-out").flush({});
+    const select = root.querySelector("select")!;
+    select.focus();
+    shifts().flush(
+      page([{ ...checkedIn, checkedOutAt: "2026-05-01T14:00:00Z" }, later]),
+    );
+    render();
+    expect(document.activeElement).toBe(select);
+    http.verify();
+  });
+
   it("confirms links to existing profiles and supports linking at creation", () => {
     const { request, http, staff, button, render, component } =
       setup("ORG_ADMIN");

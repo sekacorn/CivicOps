@@ -1,6 +1,7 @@
 import { DatePipe } from "@angular/common";
 import {
   Component,
+  ElementRef,
   inject,
   input,
   OnChanges,
@@ -35,13 +36,13 @@ import { VolunteerApiService } from "./volunteer-api.service";
     StatusBadgeComponent,
   ],
   template: `
-    <h3>{{ personal() ? "My assignments" : "Assignments" }}</h3>
+    <h3 tabindex="-1">{{ personal() ? "My assignments" : "Assignments" }}</h3>
     <cop-api-error [error]="error()" />
     <p role="status" aria-atomic="true">{{ message() }}</p>
     @if (assignments(); as p) {
       @for (row of p.content; track row.id) {
-        <article>
-          <div>
+        <article tabindex="-1" [attr.aria-labelledby]="'assignment-' + row.id">
+          <div [id]="'assignment-' + row.id">
             <strong>{{ row.shiftTitle }}</strong> ·
             {{ row.shiftStartAt | date: "medium" }} –
             {{ row.shiftEndAt | date: "short" }}
@@ -59,15 +60,17 @@ import { VolunteerApiService } from "./volunteer-api.service";
             @if (!row.checkedInAt) {
               <button
                 class="button button--secondary"
-                [disabled]="busy()"
-                (click)="cancelling.set(row)"
+                [attr.aria-describedby]="'assignment-' + row.id"
+                [attr.aria-disabled]="busy()"
+                (click)="!busy() && cancelling.set(row)"
               >
                 Cancel assignment
               </button>
               @if (!personal()) {
                 <button
                   class="button button--primary"
-                  [disabled]="busy()"
+                  [attr.aria-describedby]="'assignment-' + row.id"
+                  [attr.aria-disabled]="busy()"
                   (click)="change(row, 'check-in')"
                 >
                   Check in
@@ -76,7 +79,8 @@ import { VolunteerApiService } from "./volunteer-api.service";
             } @else if (!personal() && !row.checkedOutAt) {
               <button
                 class="button button--primary"
-                [disabled]="busy()"
+                [attr.aria-describedby]="'assignment-' + row.id"
+                [attr.aria-disabled]="busy()"
                 (click)="change(row, 'check-out')"
               >
                 Check out
@@ -214,6 +218,10 @@ import { VolunteerApiService } from "./volunteer-api.service";
       flex: 1 1 18rem;
       overflow-wrap: anywhere;
     }
+    button[aria-disabled="true"] {
+      cursor: wait;
+      opacity: 0.55;
+    }
     p {
       margin: 0.3rem 0;
     }
@@ -225,6 +233,7 @@ export class VolunteerWorkComponent implements OnChanges, OnDestroy {
   readonly personal = input.required<boolean>();
   readonly recorded = output<void>();
   private readonly api = inject(VolunteerApiService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly errors = inject(ApiErrorService);
   private assignmentsRequest?: Subscription;
   private historyRequest?: Subscription;
@@ -268,7 +277,7 @@ export class VolunteerWorkComponent implements OnChanges, OnDestroy {
     this.error.set(this.errors.from(e));
   };
 
-  loadAssignments(page = 0) {
+  loadAssignments(page = 0, changedId?: string) {
     this.assignmentsRequest?.unsubscribe();
     const request = this.personal()
       ? this.api.myAssignments(this.organizationId(), page)
@@ -276,6 +285,21 @@ export class VolunteerWorkComponent implements OnChanges, OnDestroy {
     this.assignmentsRequest = request.subscribe({
       next: (rows) => {
         if (!this.assignments()) this.message.set("");
+        // The refreshed shift loses its old controls. Preserve the reader's
+        // position only if they are still on that shift when the reply arrives.
+        if (changedId) {
+          const host = this.host.nativeElement;
+          const action = host.querySelector("article > button:focus");
+          if (
+            action?.getAttribute("aria-describedby") ===
+            "assignment-" + changedId
+          ) {
+            const target = rows.content.some((row) => row.id === changedId)
+              ? action.closest("article")
+              : host.querySelector("h3");
+            target?.focus();
+          }
+        }
         this.assignments.set(rows);
         const options = rows.content.filter(
           (row) => row.status !== "CANCELLED" && row.status !== "NO_SHOW",
@@ -325,7 +349,7 @@ export class VolunteerWorkComponent implements OnChanges, OnDestroy {
             this.hoursForm.controls.assignmentId.value === row.id
           )
             this.hoursForm.controls.assignmentId.reset();
-          this.loadAssignments(this.assignments()?.page);
+          this.loadAssignments(this.assignments()?.page, row.id);
         },
         error: this.failure,
       });

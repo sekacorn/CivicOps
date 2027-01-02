@@ -937,3 +937,9 @@ Registration closes at the event end even without a signup deadline. A stated de
 The organization event summary returns `totalEvents` for the full selected period. `upcomingEvents` counts future published events and future events with registration open or closed. `openRegistrationEvents` counts events that currently accept entries. The dashboard uses UTC dates starting today. The [live tests](civicops-web/e2e-live/events.spec.ts) compare these values after opening, closing and cancelling events.
 
 Campaign reporting reads the campaign list and grouped recorded gifts in two statements. Empty campaigns stay visible and reversals contribute zero. The [PostgreSQL regression test](src/test/java/org/civicops/integration/CampaignReportQueryCountTest.java) measures statement counts for one and 100 campaigns. The [CI workflow](.github/workflows/ci.yml) requires both PostgreSQL suites to run. The [component workflow](.github/workflows/component-review.yml) records advisory totals by severity.
+
+## Accessibility verification
+
+The [browser suite](civicops-web/e2e/accessibility.spec.ts) passed 12 checks in Chrome with synthetic records. Coverage includes axe checks for WCAG 2.1 A and AA, increased text spacing at 320 CSS pixels, double root text size on home and sign-in, forced colors, keyboard dialogs and dashboard retry focus. The volunteer tests check keyboard position and shift identification during attendance updates.
+
+Run `npm run build` and `npm run test:a11y` in `civicops-web`. Follow the [Section 508 and WCAG review](docs/ACCESSIBILITY.md) for screen-reader announcements, magnification, complete role workflows, document exports and support materials. Automated results alone cannot establish conformance.

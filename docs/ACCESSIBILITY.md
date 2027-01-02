@@ -26,6 +26,8 @@ The [browser tests](../civicops-web/e2e/accessibility.spec.ts) serve the product
 | Forms and feedback (3.3.1–4, 4.1.2–3) | Labeled controls, required markers, inline error descriptions, status messages and sign-in error focus | Confirm spoken field names and errors, server rejection paths, review and correction before consequential submissions |
 | Keyboard and dialogs (2.1.1–2) | A browser check opens an event confirmation, cycles focus in both directions, dismisses it and verifies focus returns | Complete each workflow without a pointer, including tables, paging, date inputs and cancellation |
 
+After retrying a failed report, keyboard focus moves to its heading. Volunteer actions describe the associated assignment and preserve the coordinator's place after refresh. Test both with slow replies and confirm speech and subsequent tab order. The spacing test applies 1.5 line height, two font heights after paragraphs, 0.12 em letter spacing and 0.16 em word spacing on the dashboard, grant form and confirmation. Desktop browser zoom still needs visual review.
+
 ### Scope of the local review
 
 The axe checks use the `wcag2a`, `wcag2aa`, `wcag21a` and `wcag21aa` tags. The repeatable suite samples the home page, login and validation, signed-in dashboard, mobile menu, grant form and populated inbox. It also exercises a keyboard-only dialog and navigation in forced colors with reduced motion.

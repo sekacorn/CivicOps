@@ -12,7 +12,9 @@ import { DashboardReportsService } from "./dashboard-reports.service";
     <header class="page-header">
       <div>
         <p class="eyebrow">ORGANIZATION OVERVIEW</p>
-        <h1>{{ organizations.selectedOrganization()?.name ?? "Dashboard" }}</h1>
+        <h1 #overview tabindex="-1">
+          {{ organizations.selectedOrganization()?.name ?? "Dashboard" }}
+        </h1>
         <p role="status">
           {{ organizations.selectedRole()?.replaceAll("_", " ") }} · Dashboard
         </p>
@@ -83,7 +85,10 @@ import { DashboardReportsService } from "./dashboard-reports.service";
           } @else if (state.failed) {
             <section class="panel next-step">
               <p role="alert">Could not load the grant portfolio.</p>
-              <button class="button button--secondary" (click)="grants.retry()">
+              <button
+                class="button button--secondary"
+                (click)="overview.focus(); grants.retry()"
+              >
                 Retry grants
               </button>
             </section>
@@ -95,7 +100,7 @@ import { DashboardReportsService } from "./dashboard-reports.service";
       <section class="programs" aria-label="Program priorities">
         @for (card of view.cards; track card.path) {
           <article class="panel program" [attr.aria-label]="card.title">
-            <h2>{{ card.title }}</h2>
+            <h2 #cardHeading tabindex="-1">{{ card.title }}</h2>
             @if (card.state | async; as state) {
               @if (state.data; as rows) {
                 @if (rows.length) {
@@ -114,7 +119,7 @@ import { DashboardReportsService } from "./dashboard-reports.service";
                 <p role="alert">Could not load {{ card.title }}.</p>
                 <button
                   class="button button--secondary"
-                  (click)="card.retry()"
+                  (click)="cardHeading.focus(); card.retry()"
                   [attr.aria-label]="'Retry ' + card.title"
                 >
                   Retry
