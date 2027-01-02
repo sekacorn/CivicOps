@@ -2313,7 +2313,8 @@ class PostgreSqlCoreIntegrationTest {
         .isInstanceOf(org.civicops.shared.exception.ConflictException.class);
     assertThat(boardCommitteeService.endMember(orgId, committeeMember.id(), today).active())
         .isFalse();
-    Instant start = Instant.now().minusSeconds(3600), end = start.plusSeconds(7200);
+    // Keep the fixture in the report's UTC day even when CI runs just after midnight.
+    Instant start = today.atTime(12, 0).toInstant(ZoneOffset.UTC), end = start.plusSeconds(7200);
     var meeting =
         boardMeetingService.create(
             orgId,
@@ -2442,6 +2443,9 @@ class PostgreSqlCoreIntegrationTest {
     assertThat(report.activeBoardMembers()).isEqualTo(5);
     assertThat(report.activeCommittees()).isEqualTo(1);
     assertThat(report.meetingsInPeriod()).isEqualTo(1);
+    LocalDate tomorrow = today.plusDays(1);
+    assertThat(boardReportingService.summary(orgId, tomorrow, tomorrow).meetingsInPeriod())
+        .isZero();
     assertThat(report.averageAttendanceRate()).isEqualByComparingTo("80.00");
     assertThat(report.quorumFailures()).isZero();
     assertThat(report.motionsPassed()).isEqualTo(1);
