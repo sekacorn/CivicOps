@@ -160,7 +160,7 @@ public class GrantReportController {
       return ResponseEntity.ok(exports.json(organizationId, id, manager));
     if (format.equalsIgnoreCase("markdown"))
       return ResponseEntity.ok()
-          .contentType(MediaType.parseMediaType("text/markdown"))
+          .contentType(MediaType.parseMediaType("text/markdown;charset=UTF-8"))
           .body(exports.markdown(organizationId, id, manager));
     throw new BusinessRuleException(
         "UNSUPPORTED_EXPORT_FORMAT", "Supported formats are json and markdown");

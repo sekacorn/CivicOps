@@ -943,3 +943,11 @@ Campaign reporting reads the campaign list and grouped recorded gifts in two sta
 The [browser suite](civicops-web/e2e/accessibility.spec.ts) passed 12 checks in Chrome with synthetic records. Coverage includes axe checks for WCAG 2.1 A and AA, increased text spacing at 320 CSS pixels, double root text size on home and sign-in, forced colors, keyboard dialogs and dashboard retry focus. The volunteer tests check keyboard position and shift identification during attendance updates.
 
 Run `npm run build` and `npm run test:a11y` in `civicops-web`. Follow the [Section 508 and WCAG review](docs/ACCESSIBILITY.md) for screen-reader announcements, magnification, complete role workflows, document exports and support materials. Automated results alone cannot establish conformance.
+
+## Screen reader, zoom and export checks
+
+Orca 46.1 and Chrome for Testing 159 ran in an isolated Ubuntu desktop against the production web build served on loopback, on the landing and sign-in pages. The test captured Orca speech output and used native Chrome zoom shortcuts. At 100%, 200% and 400%, Chrome reported viewport widths of 1280, 640 and 320 CSS pixels. Both pages fit without document-level horizontal scrolling. Orca announced the main headings, skip link and required email field. At 400% it announced the password control.
+
+The grant report tests in `GrantReportExportServiceTest` check Markdown headings, accented text, evidence sources, timestamps and explicit empty values. The Markdown endpoint now specifies UTF-8. JSON is a machine-readable export. Review the final document in the recipient's Markdown viewer.
+
+The separate CI journey uses a live API and PostgreSQL 16. The checks used synthetic data and isolated services. Repeat them on the deployed site with assistive technology users, local roles and representative documents before making a conformance claim.

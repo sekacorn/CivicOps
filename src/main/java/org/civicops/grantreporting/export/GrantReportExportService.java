@@ -36,40 +36,63 @@ public class GrantReportExportService {
 
   @Transactional(readOnly = true)
   public String markdown(UUID org, UUID id, boolean manager) {
-    ExportDocument x = json(org, id, manager);
+    return renderMarkdown(json(org, id, manager));
+  }
+
+  static String renderMarkdown(ExportDocument x) {
     StringBuilder b =
         new StringBuilder("# ")
-            .append(x.grantName())
+            .append(inline(x.grantName()))
             .append(" Grant Report\n\n**Reporting period:** ")
             .append(x.periodStart())
             .append(" through ")
             .append(x.periodEnd())
             .append(" (inclusive)\n\n**Status:** ")
-            .append(x.status())
+            .append(label(x.status()))
             .append("\n\n");
-    for (var s : x.sections())
-      b.append("## ")
-          .append(s.title())
-          .append("\n\n")
-          .append(
-              s.finalContent() != null
-                  ? s.finalContent()
-                  : s.editedContent() != null ? s.editedContent() : s.generatedContent())
-          .append("\n\n");
+    for (var s : x.sections()) {
+      String content = s.finalContent() != null ? s.finalContent() : s.editedContent();
+      if (content == null) content = s.generatedContent();
+      b.append("## ").append(inline(s.title())).append("\n\n");
+      if (content == null || content.isBlank()) b.append("No narrative supplied.\n");
+      else content.lines().forEach(line -> b.append(inline(line)).append('\n'));
+      b.append('\n');
+    }
     b.append("## Evidence\n\n");
+    if (x.evidence().isEmpty()) b.append("No evidence recorded.\n");
     for (var e : x.evidence())
       b.append("- **")
-          .append(e.metricLabel())
+          .append(inline(e.metricLabel()))
           .append(":** ")
-          .append(e.valueState() == EvidenceValueState.VERIFIED ? value(e) : e.valueState())
-          .append(" — ")
-          .append(e.sourceModule())
-          .append("; ")
-          .append(e.sourceReference())
-          .append("; captured ")
+          .append(
+              e.valueState() == EvidenceValueState.VERIFIED
+                  ? inline(value(e))
+                  : label(e.valueState()))
+          .append(". Source: ")
+          .append(label(e.sourceModule()))
+          .append(", ")
+          .append(inline(e.sourceReference()))
+          .append(". Captured: ")
           .append(e.capturedAt())
           .append("\n");
     return b.toString();
+  }
+
+  private static String label(Enum<?> value) {
+    String words = value.name().replace('_', ' ').toLowerCase(Locale.ROOT);
+    return Character.toUpperCase(words.charAt(0)) + words.substring(1);
+  }
+
+  // Names, references and narrative lines are plain text. Only the template defines headings.
+  private static String inline(String text) {
+    if (text == null || text.isBlank()) return "";
+    return text.strip()
+        .replaceAll("\\s+", " ")
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replaceAll("([\\\\#*_`\\[\\]~|])", "\\\\$1")
+        .replaceFirst("^([-+=])", "\\\\$1");
   }
 
   private static String value(EvidenceDtos.Response e) {
