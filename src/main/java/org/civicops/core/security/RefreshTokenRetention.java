@@ -5,7 +5,6 @@ import java.time.Clock;
 import java.time.Duration;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,11 +26,10 @@ public class RefreshTokenRetention {
     this.retention = Duration.ofDays(days);
   }
 
-  @Scheduled(cron = "30 * * * * *", zone = "UTC")
   @Transactional
-  public void prune() {
+  public int prune() {
     // Keep revoked tokens through their original expiry for reuse detection.
-    db.update(
+    return db.update(
         """
         DELETE FROM refresh_token WHERE id IN (
           SELECT id FROM refresh_token WHERE expires_at <= ?

@@ -18,6 +18,8 @@ This example uses a fictional nonprofit and synthetic records in a local Postgre
 
 ## Before using real records
 
+The [PostgreSQL recovery check](scripts/rehearse-v18.sh) creates synthetic V17 records in a disposable CI database, streams a backup into a separate database and applies V18 to both copies. It checks that deleting an expired replacement leaves the original session revoked. For a real upgrade, restore an encrypted backup in isolation first. Verify the Flyway history, counts and revoked sessions, record the recovery time and destroy the test copy under your retention policy.
+
 These guides help nonprofits evaluate CivicOps. The project has no formal accessibility certification, security accreditation or declaration of EU conformity.
 
 | Review | What to check |
@@ -25,6 +27,8 @@ These guides help nonprofits evaluate CivicOps. The project has no formal access
 | [Section 508 and WCAG 2.1 AA](docs/ACCESSIBILITY.md) | Automated coverage, keyboard and screen-reader checks, and evidence for an Accessibility Conformance Report |
 | [Security and NIST CSF 2.0](docs/SECURITY.md) | Enrollment, HTTPS, access reviews, incident response and backup recovery |
 | [GDPR and the EU Cyber Resilience Act](docs/EU_READINESS.md) | Privacy notices, retention, rights requests, software distribution, security updates and reporting |
+
+Monitor the application logs for `retention job=<name> outcome=success deleted=<count>` after commit and alert on `outcome=failed`. Investigate repeated 1,000-row token batches or missing successes. Suggested initial alerts are three minutes for `refresh_token`, two hours for `account_link` and `notification`, and 26 hours for `audit_event` (02:10 UTC daily). Confirm those thresholds against your service window.
 
 The inbox keeps keyboard focus on the affected notice after marking it read. Run `npm run test:a11y` in `civicops-web` to exercise this and other browser checks. [Component review](.github/workflows/component-review.yml) supplements the release inventories with weekly advisory checks. Review warnings before distributing an update.
 
@@ -925,6 +929,8 @@ curl "$API/organizations/$ORGANIZATION_ID/grant-reports/$REPORT_ID/export?format
 Template list sorts are `name` and `createdAt`; report list sorts are `reportingPeriodStart`, `reportingPeriodEnd`, `status`, and `createdAt`. Page size is capped by the shared safe-pageable policy. OpenAPI exposes template, section, report, evidence, manual evidence, generation/regeneration, approval/finalization, and export operations under the shared Bearer JWT scheme.
 
 ## Registration and reporting checks
+
+The event page shows the cutoff in the browser's local time with its UTC offset. The status area announces closure and takes focus if the focused registration button disappears. Browser tests cover New York's repeated hour and Kathmandu's fractional offset. Verify the spoken result with the equipment used by your volunteers.
 
 Registration closes at the event end even without a signup deadline. A stated deadline includes that instant if the event is still running. An existing attendee on the waitlist can take a vacated seat after the signup deadline until the event ends. The API checks the time under the event lock, and an open browser form updates at the cutoff.
 

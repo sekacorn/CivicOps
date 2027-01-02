@@ -9,7 +9,6 @@ import org.civicops.volunteers.VolunteerLinked;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.*;
@@ -100,12 +99,12 @@ public class AuditLog {
     record(e.organizationId(), Action.VOLUNTEER_LINKED, e.volunteerId());
   }
 
-  @Scheduled(cron = "0 10 2 * * *", zone = "UTC")
   @Transactional
-  public void expire() {
+  public int expire() {
     var until = clock.instant().minus(Duration.ofDays(days));
     db.queryForObject(
         "select set_config('civicops.audit_cutoff',?,true)", String.class, until.toString());
-    db.update("delete from audit_event where occurred_at < ?", java.sql.Timestamp.from(until));
+    return db.update(
+        "delete from audit_event where occurred_at < ?", java.sql.Timestamp.from(until));
   }
 }

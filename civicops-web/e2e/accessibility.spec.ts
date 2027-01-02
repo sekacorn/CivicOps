@@ -241,6 +241,48 @@ test("dismissing an event confirmation restores keyboard focus", async ({
   await expect(trigger).toBeFocused();
 });
 
+for (const [timezoneId, expectedTime] of [
+  ["America/New_York", /1:30:00\s*AM GMT-05:00/],
+  ["Asia/Kathmandu", /12:15:00\s*PM GMT\+05:45/],
+] as const) {
+  test.describe(timezoneId, () => {
+    test.use({ timezoneId, locale: "en-US" });
+    test("registration cutoff announces the local offset and preserves focus", async ({
+      page,
+    }) => {
+      // The second occurrence of 1:30 am on the New York fall-back day.
+      const deadline = "2030-11-03T06:30:00Z";
+      await page.clock.install({ time: new Date("2030-11-03T06:00:00Z") });
+      await signIn(page);
+      await page.route("**/api/v1/organizations/first/events/meeting", (route) =>
+        route.fulfill({
+          json: {
+            id: "meeting",
+            name: "Community meeting",
+            status: "REGISTRATION_OPEN",
+            registrationRequired: true,
+            registrationDeadline: deadline,
+            startDateTime: "2030-11-03T07:00:00Z",
+            endDateTime: "2030-11-03T09:00:00Z",
+          },
+        }),
+      );
+      await page.goto("/organizations/first/events/meeting");
+      const cutoff = page.getByRole("status").filter({ has: page.locator("time") });
+      await expect(cutoff.locator("time")).toHaveAttribute("datetime", deadline);
+      await expect(cutoff).toContainText(expectedTime);
+      const field = page.getByRole("textbox", { name: "Name" });
+      await field.focus();
+      await expect(field).toBeFocused();
+      await page.clock.fastForward(31 * 60 * 1000);
+      await expect(field).toHaveCount(0);
+      await expect(cutoff).toContainText("Registration has ended.");
+      await expect(cutoff).toBeFocused();
+      await checkPage(page);
+    });
+  });
+}
+
 test("inbox read actions describe their notice and preserve keyboard position", async ({
   page,
 }) => {

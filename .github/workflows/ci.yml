@@ -79,6 +79,8 @@ jobs:
             sleep 1
           done
 
+          bash ../scripts/rehearse-v18.sh "$db"
+
           # Only the test's loopback SMTP sink runs without mandatory STARTTLS.
           CIVICOPS_DATABASE_PASSWORD="$db_password" CIVICOPS_JWT_SECRET="$jwt_secret" \
           CIVICOPS_BOOTSTRAP_PASSWORD="$platform_password" \

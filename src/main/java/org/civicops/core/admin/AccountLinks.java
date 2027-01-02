@@ -15,7 +15,6 @@ import org.civicops.core.user.dto.CreateUserRequest;
 import org.civicops.shared.exception.BusinessRuleException;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -227,8 +226,7 @@ public class AccountLinks {
     audit.record(null, reset ? PASSWORD_RESET : PASSWORD_CHANGED, user);
   }
 
-  @Scheduled(cron = "0 5 * * * *", zone = "UTC")
-  public void prune() {
-    db.update("delete from account_link where expires_at<now()");
+  public int prune() {
+    return db.update("delete from account_link where expires_at<now()");
   }
 }

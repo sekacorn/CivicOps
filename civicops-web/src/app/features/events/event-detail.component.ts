@@ -85,6 +85,22 @@ import { FormFeedbackDirective } from "../form-feedback.directive";
           }
         </div>
       </header>
+      @if (e.registrationRequired && e.status === "REGISTRATION_OPEN") {
+        <p #cutoff role="status" aria-atomic="true" tabindex="-1">
+          @if (registrationTime(e); as time) {
+            {{
+              registrationEnded(e)
+                ? "Registration has ended."
+                : "Registration cutoff"
+            }}
+            <time [attr.datetime]="time">{{ local(time) }}</time>
+            (your local time)
+          } @else {
+            Registration is unavailable. Check the event time with the
+            coordinator.
+          }
+        </p>
+      }
       <section class="metrics" aria-label="Event report">
         <article>
           <span>Capacity</span
@@ -167,6 +183,7 @@ import { FormFeedbackDirective } from "../form-feedback.directive";
           <section class="panel">
             <h2>Register attendee</h2>
             <form
+              #signup
               copFormFeedback
               [formGroup]="registrationForm"
               (ngSubmit)="register()"
@@ -182,12 +199,6 @@ import { FormFeedbackDirective } from "../form-feedback.directive";
               </button>
             </form>
           </section>
-        } @else if (
-          canManage() &&
-          e.status === "REGISTRATION_OPEN" &&
-          registrationEnded(e)
-        ) {
-          <p role="status">Registration has ended for this event.</p>
         } @else if (!canReadRegistrations()) {
           <section class="panel" aria-labelledby="my-registration">
             <h2 id="my-registration">My registration</h2>
@@ -216,6 +227,7 @@ import { FormFeedbackDirective } from "../form-feedback.directive";
                 <p>The event is full. Register to join the waiting list.</p>
               }
               <button
+                #signup
                 class="button button--primary"
                 [disabled]="busy()"
                 (click)="selfRegister()"
@@ -423,6 +435,17 @@ export class EventDetailComponent implements OnInit {
   private readonly changeDetector = inject(ChangeDetectorRef);
   private readonly zone = inject(NgZone);
   private readonly feedback = viewChild<ElementRef<HTMLElement>>("feedback");
+  private readonly signup = viewChild<ElementRef<HTMLElement>>("signup");
+  private readonly cutoff = viewChild<ElementRef<HTMLElement>>("cutoff");
+  private readonly localTime = new Intl.DateTimeFormat(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    second: "2-digit",
+    timeZoneName: "longOffset",
+  });
   private currentRequest?: Subscription;
   readonly busy = signal(false);
   readonly event = signal<EventDetail | null>(null);
@@ -452,7 +475,7 @@ export class EventDetailComponent implements OnInit {
       const event = this.event();
       if (!event || event.status !== "REGISTRATION_OPEN") return;
       const cutoff = this.registrationCutoff(event);
-      if (cutoff <= Date.now()) return;
+      if (!Number.isFinite(cutoff) || cutoff <= Date.now()) return;
       let timer: ReturnType<typeof setTimeout>;
       const refresh = () => {
         const delay = cutoff - Date.now();
@@ -460,7 +483,11 @@ export class EventDetailComponent implements OnInit {
           // Browsers clamp delays longer than a signed 32-bit integer.
           timer = setTimeout(refresh, Math.min(delay, 2_147_483_647));
         } else {
-          this.changeDetector.markForCheck();
+          // Preserve the keyboard position only if the closing form has focus.
+          const signup = this.signup()?.nativeElement;
+          const moveFocus = signup?.contains(signup.ownerDocument.activeElement);
+          this.changeDetector.detectChanges();
+          if (moveFocus) this.cutoff()?.nativeElement.focus();
         }
       };
       this.zone.runOutsideAngular(refresh);
@@ -548,14 +575,19 @@ export class EventDetailComponent implements OnInit {
         },
       });
   }
+  registrationTime(e: EventDetail) {
+    const end = Date.parse(e.endDateTime);
+    if (!Number.isFinite(end)) return null;
+    if (!e.registrationDeadline) return e.endDateTime;
+    const deadline = Date.parse(e.registrationDeadline);
+    if (!Number.isFinite(deadline)) return null;
+    return deadline < end ? e.registrationDeadline : e.endDateTime;
+  }
   private registrationCutoff(e: EventDetail) {
     // The optional deadline includes its last millisecond. The event end is exclusive.
-    return Math.min(
-      Date.parse(e.endDateTime),
-      e.registrationDeadline
-        ? Date.parse(e.registrationDeadline) + 1
-        : Infinity,
-    );
+    const time = this.registrationTime(e);
+    if (!time) return NaN;
+    return Date.parse(time) + (time === e.endDateTime ? 0 : 1);
   }
   registrationEnded(e: EventDetail) {
     const cutoff = this.registrationCutoff(e);
@@ -699,9 +731,9 @@ export class EventDetailComponent implements OnInit {
     );
   }
   local(v: string) {
-    return new Intl.DateTimeFormat(undefined, {
-      dateStyle: "medium",
-      timeStyle: "short",
-    }).format(new Date(v));
+    const timestamp = Date.parse(v);
+    return Number.isFinite(timestamp)
+      ? this.localTime.format(timestamp)
+      : "Time unavailable";
   }
 }

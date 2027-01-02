@@ -75,9 +75,8 @@ public class Inbox {
         e.eventId());
   }
 
-  @Scheduled(initialDelay = 60000, fixedDelay = 3600000)
   @Transactional
-  public void deadlines() {
+  public int deadlines() {
     db.update(
         SELECT_RECIPIENTS
             + "'GRANT_DEADLINE',g.id,concat(g.id,':',g.reporting_deadline) "
@@ -85,7 +84,7 @@ public class Inbox {
             + " join grant_record g on g.organization_id=m.organization_id where m.active and coalesce(p.deadlines,true) and g.status in ('AWARDED','ACTIVE','CLOSED') and g.reporting_deadline between current_date and current_date+30 and "
             + GRANT_ROLES
             + " on conflict do nothing");
-    db.update("delete from notification where created_at<now()-interval '90 days'");
+    return db.update("delete from notification where created_at<now()-interval '90 days'");
   }
 
   public record Notice(long id, String kind, UUID targetId, Instant createdAt, boolean read) {}

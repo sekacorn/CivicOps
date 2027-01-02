@@ -114,12 +114,24 @@ describe("Event detail", () => {
       }
       fixture.detectChanges();
       expect(root.textContent).toContain(label);
+      const time = root.querySelector("time")!;
+      const status = time.closest('[role="status"]');
+      expect(time.getAttribute("datetime")).toBe(event.endDateTime);
+      expect(status?.textContent).toContain("Registration cutoff");
+      const control = staff
+        ? root.querySelector("form input")
+        : Array.from(root.querySelectorAll("button")).find(
+            (button) => button.textContent?.trim() === label,
+          );
+      (control as HTMLElement).focus();
       vi.advanceTimersByTime(1);
       // A submission queued before the page refresh must never issue a request.
       if (staff) component.register();
       else component.selfRegister();
       fixture.detectChanges();
       expect(root.textContent).not.toContain(label);
+      expect(status?.textContent).toContain("Registration has ended.");
+      expect(document.activeElement).toBe(status);
       vi.advanceTimersByTime(1);
       fixture.detectChanges();
       expect(root.textContent).not.toContain(label);
@@ -136,9 +148,26 @@ describe("Event detail", () => {
     request("/registrations/me").flush(null, missing);
     fixture.detectChanges();
     expect(root.textContent).toContain("Register myself");
+    expect(root.querySelector("time")?.getAttribute("datetime")).toBe(
+      event.startDateTime,
+    );
+    const focused = document.activeElement;
     vi.advanceTimersByTime(1);
     fixture.detectChanges();
     expect(root.textContent).not.toContain("Register myself");
+    expect(document.activeElement).toBe(focused);
+  });
+
+  it("fails closed when the registration deadline cannot be parsed", () => {
+    const { fixture, request, root } = render("EVENT_COORDINATOR");
+    request("/registrations").flush({ content: [], totalElements: 0 });
+    fixture.componentInstance.load();
+    request("").flush({ ...event, registrationDeadline: "invalid" });
+    request("/report").flush({ remainingCapacity: 1 });
+    request("/registrations").flush({ content: [], totalElements: 0 });
+    fixture.detectChanges();
+    expect(root.textContent).toContain("Registration is unavailable.");
+    expect(root.querySelector("form")).toBeNull();
   });
 
   it("allows an existing registration to be cancelled after the event ends", () => {
