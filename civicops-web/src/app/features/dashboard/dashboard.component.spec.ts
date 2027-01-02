@@ -49,6 +49,8 @@ describe("Dashboard", () => {
     const events = request("event-reports/summary");
     expect(events.request.params.get("from")).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     events.flush({
+      totalEvents: 9,
+      upcomingEvents: 4,
       openRegistrationEvents: 2,
       availableSeats: 8,
       unlimitedEvents: 1,
@@ -56,6 +58,8 @@ describe("Dashboard", () => {
     });
     fixture.detectChanges();
     expect(root.textContent).toContain("My assignments37");
+    expect(root.textContent).toContain("Upcoming events4");
+    expect(root.textContent).toContain("Registration open2");
     expect(root.textContent).toContain("Seats available8");
     expect(root.textContent).toContain("Waitlisted attendees5");
     expect(root.textContent).not.toContain("Private shift");
@@ -93,6 +97,8 @@ describe("Dashboard", () => {
       maintenanceAssets: 1,
     });
     request("event-reports/summary").flush({
+      totalEvents: 3,
+      upcomingEvents: 0,
       openRegistrationEvents: 0,
       availableSeats: 0,
       unlimitedEvents: 0,

@@ -119,10 +119,13 @@ public class EventRegistration extends BaseEntity {
     status = RegistrationStatus.CANCELLED;
   }
 
-  public void promote() {
+  public void promote(Instant now) {
     if (status != RegistrationStatus.WAITLISTED)
       throw new BusinessRuleException(
           "REGISTRATION_NOT_WAITLISTED", "Only waitlisted registrations can be promoted");
+    if (!event.canPromoteWaitlist(now))
+      throw new BusinessRuleException(
+          "WAITLIST_PROMOTION_CLOSED", "The event is no longer promoting waitlisted attendees");
     status = RegistrationStatus.REGISTERED;
   }
 

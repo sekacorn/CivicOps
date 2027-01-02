@@ -1,6 +1,7 @@
 package org.civicops.donations.donation;
 
 import jakarta.persistence.LockModeType;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.*;
 import org.springframework.data.jpa.repository.*;
@@ -25,6 +26,24 @@ public interface DonationRepository
       @Param("organizationId") UUID organizationId,
       @Param("campaignId") UUID campaignId,
       @Param("status") DonationStatus status);
+
+  interface CampaignTotal {
+    UUID getCampaignId();
+
+    BigDecimal getRaised();
+
+    long getDonationCount();
+  }
+
+  @Query(
+      """
+      select d.campaign.id as campaignId, sum(d.amount) as raised, count(d) as donationCount
+      from Donation d
+      where d.organization.id = :organizationId and d.status = :status and d.campaign is not null
+      group by d.campaign.id
+      """)
+  List<CampaignTotal> totalsByCampaign(
+      @Param("organizationId") UUID organizationId, @Param("status") DonationStatus status);
 
   @Query(
       "select count(d),coalesce(sum(d.amount),0),coalesce(avg(d.amount),0),"

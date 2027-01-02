@@ -135,9 +135,10 @@ export class DashboardReportsService {
         card(
           "Events from today (UTC)",
           "events",
-          "No open registrations or active waiting lists.",
+          "No open registrations, upcoming events or active waiting lists.",
           this.events.summary(org, now.toISOString().slice(0, 10)).pipe(
             map((data) => ({
+              "Upcoming events": data.upcomingEvents,
               "Registration open": data.openRegistrationEvents,
               "Seats available": data.availableSeats,
               "Events with unlimited capacity": data.unlimitedEvents,

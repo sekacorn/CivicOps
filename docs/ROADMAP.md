@@ -4,6 +4,8 @@ The five milestones below implement the scope agreed after the [initial review](
 
 ## 1. Events and volunteers
 
+- [x] Stop new registrations and waitlist promotions at event end. Distinguish total, upcoming and currently open events in the summary.
+
 - [x] Members can see their registration after a reload, cancel it and register again. [Registration lookup](../src/main/java/org/civicops/events/registration/EventRegistrationService.java) checks organization, event and current user.
 - [x] [Capacity changes](../src/main/java/org/civicops/events/event/EventService.java) and registration use the same event lock. Opening seats promotes waiting attendees in order. Coordinators can page through rosters and cancel a waiting entry. Program managers have read-only roster access.
 - [x] Organization administrators can link existing profiles to active volunteer members. Volunteers can view their assignments, cancel eligible shifts and record hours. Coordinators handle attendance and approval. Assignments connect approved hours to a grant through a shift, opportunity and event.
@@ -45,7 +47,7 @@ The implementation supports readiness. Each nonprofit still needs to review its 
 
 Local verification covered 430 Java tests including 58 PostgreSQL integration tests, 118 frontend unit tests, six accessibility tests and 19 live browser workflows. The Java build ran without Docker locally, so the PostgreSQL tests ran separately on an isolated PostgreSQL 16 instance. The CI workflow uses Testcontainers.
 
-The Angular 21 patch and build tool update cleared the production npm audit. The full dependency audit still reported 22 moderate and five high findings in development tooling. The high findings affected `tar` and the `beasties` HTML processing chain. Keep builds isolated, restrict build inputs to trusted sources and retest compatible patches. Review the API inventory separately.
+Angular 22.3.2, TypeScript 6 and the updated build tools cleared the previously reported 22 moderate and five high development findings in the January 2027 npm audit. Repeat the full audit after dependency changes. Review the separate component inventories before release.
 
 - [ ] Verify backup recovery and rehearse upgrades with a representative copy of the deployment. Local testing covered a clean schema and an upgrade from V14 to V17.
 - [ ] Test keyboard and screen-reader operation with actual staff and supported browsers. Record exceptions and remediation in the [accessibility checklist](ACCESSIBILITY.md). Automated checks cover selected screens.

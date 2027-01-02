@@ -2,7 +2,11 @@ import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { type Account, expect, signIn, test } from "./fixtures";
 
-async function openEvent(admin: Account, org: string) {
+async function openEvent(
+  admin: Account,
+  org: string,
+  options: { name?: string; registrationDeadline?: string } = {},
+) {
   const start = Date.now() + 86_400_000;
   const event = await admin.post(`${org}/events`, {
     name: "Community cleanup",
@@ -12,6 +16,7 @@ async function openEvent(admin: Account, org: string) {
     endDateTime: new Date(start + 3_600_000).toISOString(),
     capacity: 1,
     waitlistEnabled: true,
+    ...options,
   });
   const path = `${org}/events/${event.id}`;
   await admin.post(`${path}/publish`);
@@ -65,12 +70,31 @@ test("a coordinator's dashboard matches the event report and clears on switching
       attendeeEmail: `${name}@example.invalid`,
     });
   }
+  await openEvent(admin, org, {
+    name: "Closed to new signups",
+    registrationDeadline: new Date(Date.now() - 86_400_000).toISOString(),
+  });
+  const cancelled = await openEvent(admin, org, { name: "Cancelled cleanup" });
+  await admin.post(`${cancelled}/cancel`);
+  const summary = await user.get(`${org}/event-reports/summary`);
+  expect(summary).toMatchObject({
+    totalEvents: 3,
+    upcomingEvents: 2,
+    openRegistrationEvents: 1,
+    availableSeats: 0,
+  });
   const report = await user.get(`${event}/report`);
   expect(report.waitlisted).toBe(1);
   await signIn(page, user);
   const organization = page.getByRole("combobox", { name: "Organization" });
   await organization.selectOption(org.split("/").at(-1)!);
   const events = page.getByRole("article", { name: "Events from today (UTC)" });
+  await expect(
+    events.getByText("Upcoming events").locator("..").locator("dd"),
+  ).toHaveText(String(summary.upcomingEvents));
+  await expect(
+    events.getByText("Registration open").locator("..").locator("dd"),
+  ).toHaveText(String(summary.openRegistrationEvents));
   await expect(
     events.getByText("Waitlisted attendees").locator("..").locator("dd"),
   ).toHaveText(String(report.waitlisted));

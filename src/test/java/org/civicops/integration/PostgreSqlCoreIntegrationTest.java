@@ -3193,6 +3193,43 @@ class PostgreSqlCoreIntegrationTest {
   }
 
   @Test
+  void eventSummaryCountsOnlyFuturePublishedEventsAndActionableRegistrations() {
+    UUID org = UUID.randomUUID(), user = UUID.randomUUID();
+    insertOrganization(org, "NONPROFIT");
+    insertUser(user, "mixed-events-" + user + "@example.org");
+    Instant now = Instant.now(), future = now.plus(Duration.ofDays(2));
+    insertEvent(org, user, "DRAFT", 20, false, null, null, future);
+    insertEvent(org, user, "PUBLISHED", 20, false, null, null, future);
+    UUID open = insertEvent(org, user, "REGISTRATION_OPEN", 8, true, null, null, future);
+    insertRegistration(org, open, "REGISTERED");
+    UUID expired = insertEvent(org, user, "REGISTRATION_OPEN", 1, true, null, null, future);
+    jdbc.update(
+        "UPDATE event_record SET registration_deadline=? WHERE id=?",
+        java.sql.Timestamp.from(now.minus(Duration.ofHours(1))),
+        expired);
+    UUID closed = insertEvent(org, user, "REGISTRATION_CLOSED", 1, true, null, null, future);
+    UUID past =
+        insertEvent(
+            org, user, "REGISTRATION_OPEN", 1, true, null, null, now.minus(Duration.ofDays(1)));
+    UUID completed = insertEvent(org, user, "COMPLETED", 1, true, null, null, future);
+    UUID cancelled = insertEvent(org, user, "CANCELLED", 1, true, null, null, future);
+    for (UUID event : java.util.List.of(expired, closed, past, completed, cancelled)) {
+      insertRegistration(org, event, "REGISTERED");
+      insertRegistration(org, event, "WAITLISTED");
+    }
+
+    var report = eventReportingService.summary(org);
+    assertThat(report.totalEvents()).isEqualTo(8);
+    assertThat(report.upcomingEvents()).isEqualTo(4);
+    assertThat(report.openRegistrationEvents()).isOne();
+    assertThat(report.completedEvents()).isOne();
+    assertThat(report.availableSeats()).isEqualTo(7);
+    assertThat(report.registeredAttendees()).isEqualTo(6);
+    assertThat(report.waitlistedAttendees()).isEqualTo(5);
+    assertThat(report.activeWaitlist()).isEqualTo(2);
+  }
+
+  @Test
   void eventGrantAndCampaignLinksAreOrganizationSafeAndLifecycleIsolated() {
     UUID orgA = UUID.randomUUID(),
         orgB = UUID.randomUUID(),
@@ -3390,7 +3427,7 @@ class PostgreSqlCoreIntegrationTest {
     assertThat(
             eventReportingService
                 .summary(orgA, LocalDate.of(2026, 9, 11), LocalDate.of(2026, 9, 12))
-                .upcomingEvents())
+                .totalEvents())
         .isEqualTo(2);
   }
 

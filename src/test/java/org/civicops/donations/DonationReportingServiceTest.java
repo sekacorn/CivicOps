@@ -50,6 +50,41 @@ class DonationReportingServiceTest {
   }
 
   @Test
+  void byCampaignPreservesRepositoryOrderWithoutIndividualLookups() {
+    var empty = mock(DonationCampaign.class);
+    var funded = mock(DonationCampaign.class);
+    when(empty.getId()).thenReturn(UUID.randomUUID());
+    when(empty.getGoalAmount()).thenReturn(new BigDecimal("100"));
+    when(funded.getId()).thenReturn(campaignId);
+    when(funded.getGoalAmount()).thenReturn(new BigDecimal("200"));
+    when(campaigns.findAllByOrganizationId(org)).thenReturn(List.of(empty, funded));
+    var total = mock(DonationRepository.CampaignTotal.class);
+    when(total.getCampaignId()).thenReturn(campaignId);
+    when(total.getRaised()).thenReturn(new BigDecimal("210.10"));
+    when(total.getDonationCount()).thenReturn(2L);
+    when(donations.totalsByCampaign(org, DonationStatus.RECORDED)).thenReturn(List.of(total));
+
+    var rows = service.byCampaign(org);
+    assertThat(rows).extracting("campaignId").containsExactly(empty.getId(), campaignId);
+    assertThat(rows.getFirst().amountRaised()).isEqualTo(new BigDecimal("0.00"));
+    assertThat(rows.getFirst().remainingToGoal()).isEqualTo(new BigDecimal("100.00"));
+    assertThat(rows.getFirst().donationCount()).isZero();
+    assertThat(rows.getLast().percentageOfGoal()).isEqualTo(new BigDecimal("105.05"));
+    assertThat(rows.getLast().remainingToGoal()).isEqualTo(new BigDecimal("0.00"));
+    assertThat(rows.getLast().donationCount()).isEqualTo(2);
+    verify(campaigns).findAllByOrganizationId(org);
+    verify(donations).totalsByCampaign(org, DonationStatus.RECORDED);
+    verifyNoMoreInteractions(campaigns, donations, donors);
+  }
+
+  @Test
+  void byCampaignSkipsTotalsWhenThereAreNoCampaigns() {
+    when(campaigns.findAllByOrganizationId(org)).thenReturn(List.of());
+    assertThat(service.byCampaign(org)).isEmpty();
+    verifyNoInteractions(donations);
+  }
+
+  @Test
   void summaryCalculatesRestrictedAndUnrestricted() {
     when(donations.summary(org, DonationStatus.RECORDED, min, max))
         .thenReturn(

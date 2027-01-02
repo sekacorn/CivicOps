@@ -23,7 +23,12 @@ export interface EventFilters {
   page: number;
 }
 export interface EventSummaryReport {
+  totalEvents: number;
+  upcomingEvents: number;
   openRegistrationEvents: number;
+  registeredAttendees: number;
+  waitlistedAttendees: number;
+  completedEvents: number;
   availableSeats: number;
   unlimitedEvents: number;
   activeWaitlist: number;

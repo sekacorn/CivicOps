@@ -248,7 +248,7 @@ Keep backups outside the repository or in a private, encrypted backup location. 
 
 ## Local development
 
-Prerequisites: Java 21, Maven 3.9+, Node 22+, Docker Desktop.
+Prerequisites: Java 21, Maven 3.9+, Node 22.22.3 or a compatible later LTS release, Docker Desktop.
 
 ```powershell
 Copy-Item .env.example .env
@@ -276,7 +276,7 @@ Build and verify with `mvn clean test` and `mvn verify`. Run directly with `mvn 
 
 ### Angular frontend development
 
-The frontend uses Node 22 LTS, npm, Angular 21 standalone components, strict TypeScript, and Vitest. From `civicops-web`:
+The frontend uses Node 22.22.3, npm, Angular 22 standalone components, strict TypeScript 6, and Vitest. From `civicops-web`:
 
 ```powershell
 npm ci
@@ -539,7 +539,7 @@ Draft → Published → Registration Open → Registration Closed → Completed
                  └────────────────────────────────────────────→ Cancelled
 ```
 
-Events support an optional grant, donation campaign, and volunteer opportunity association while each module retains ownership of its own records. Registration is administrator-mediated for external attendees; authenticated organization members may register and cancel their own registration through the self-service routes. A capacity-aware, pessimistically locked registration flow puts overflow attendees on a FIFO waitlist and promotes the earliest waiting attendee when a registered attendee cancels.
+Events support an optional grant, donation campaign, and volunteer opportunity association while each module retains ownership of its own records. Registration is administrator-mediated for external attendees; authenticated organization members may register and cancel their own registration through the self-service routes. A capacity-aware, pessimistically locked registration flow puts overflow attendees on a FIFO waitlist and promotes the earliest waiting attendee when a registered attendee cancels before the event ends.
 
 ```text
 Grant ─┐
@@ -547,10 +547,10 @@ Grant ─┐
 Campaign ─┘   └─ Volunteer Opportunity → Shifts → Assignments
 ```
 
-Example placeholders (replace IDs and bearer token):
+Use future event times and replace the sample IDs and bearer token before running this example.
 
 ```bash
-curl -X POST "$API/api/v1/organizations/$ORG/events" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"name":"Summer Community Cleanup","eventType":"COMMUNITY_OUTREACH","startDateTime":"2026-09-15T14:00:00Z","endDateTime":"2026-09-15T17:00:00Z","capacity":3,"registrationRequired":true,"waitlistEnabled":true}'
+curl -X POST "$API/api/v1/organizations/$ORG/events" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"name":"Summer Community Cleanup","eventType":"COMMUNITY_OUTREACH","startDateTime":"2028-09-15T14:00:00Z","endDateTime":"2028-09-15T17:00:00Z","capacity":3,"registrationRequired":true,"waitlistEnabled":true}'
 curl -X POST "$API/api/v1/organizations/$ORG/events/$EVENT/publish" -H "Authorization: Bearer $TOKEN"
 curl -X POST "$API/api/v1/organizations/$ORG/events/$EVENT/open-registration" -H "Authorization: Bearer $TOKEN"
 curl -X POST "$API/api/v1/organizations/$ORG/events/$EVENT/registrations" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"attendeeName":"Avery Citizen","attendeeEmail":"avery@example.org"}'
@@ -923,3 +923,11 @@ curl "$API/organizations/$ORGANIZATION_ID/grant-reports/$REPORT_ID/export?format
 ```
 
 Template list sorts are `name` and `createdAt`; report list sorts are `reportingPeriodStart`, `reportingPeriodEnd`, `status`, and `createdAt`. Page size is capped by the shared safe-pageable policy. OpenAPI exposes template, section, report, evidence, manual evidence, generation/regeneration, approval/finalization, and export operations under the shared Bearer JWT scheme.
+
+## Registration and reporting checks
+
+Registration closes at the event end even without a signup deadline. A stated deadline includes that instant if the event is still running. An existing attendee on the waitlist can take a vacated seat after the signup deadline until the event ends. The API checks the time under the event lock, and an open browser form updates at the cutoff.
+
+The organization event summary returns `totalEvents` for the full selected period. `upcomingEvents` counts future published events and future events with registration open or closed. `openRegistrationEvents` counts events that currently accept entries. The dashboard uses UTC dates starting today. The [live tests](civicops-web/e2e-live/events.spec.ts) compare these values after opening, closing and cancelling events.
+
+Campaign reporting reads the campaign list and grouped recorded gifts in two statements. Empty campaigns stay visible and reversals contribute zero. The [PostgreSQL regression test](src/test/java/org/civicops/integration/CampaignReportQueryCountTest.java) measures statement counts for one and 100 campaigns. The [CI workflow](.github/workflows/ci.yml) requires both PostgreSQL suites to run. The [component workflow](.github/workflows/component-review.yml) records advisory totals by severity.

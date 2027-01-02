@@ -81,6 +81,13 @@ class EventDomainTest {
     e.transition(EventStatus.PUBLISHED);
     e.transition(EventStatus.REGISTRATION_OPEN);
     assertThat(e.acceptsRegistrations(Instant.now())).isTrue();
+    assertThat(e.acceptsRegistrations(e.getRegistrationDeadline())).isTrue();
     assertThat(e.acceptsRegistrations(e.getRegistrationDeadline().plusSeconds(1))).isFalse();
+    assertThat(e.canPromoteWaitlist(e.getRegistrationDeadline().plusSeconds(1))).isTrue();
+    e.transition(EventStatus.REGISTRATION_CLOSED);
+    assertThat(e.canPromoteWaitlist(e.getEndDateTime().minusNanos(1))).isTrue();
+    assertThat(e.canPromoteWaitlist(e.getEndDateTime())).isFalse();
+    e.transition(EventStatus.CANCELLED);
+    assertThat(e.canPromoteWaitlist(e.getStartDateTime())).isFalse();
   }
 }

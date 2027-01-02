@@ -97,7 +97,7 @@ Use semantic headings, labelled controls, table headers, native buttons and link
 
 ## Development baseline
 
-Use the Node 22 version in [`.nvmrc`](../civicops-web/.nvmrc) and the Angular 21 dependencies in [package.json](../civicops-web/package.json). Run `npm ci` to install from the lockfile.
+Use the Node 22 version in [`.nvmrc`](../civicops-web/.nvmrc) and the Angular 22 dependencies in [package.json](../civicops-web/package.json). Run `npm ci` to install from the lockfile.
 
 ## Testing
 

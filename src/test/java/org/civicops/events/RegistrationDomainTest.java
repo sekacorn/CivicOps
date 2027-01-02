@@ -85,8 +85,20 @@ class RegistrationDomainTest {
   @Test
   void cancellationPromotesOnlyWaitlisted() {
     EventRegistration r = registration(RegistrationStatus.WAITLISTED);
-    r.promote();
+    r.getEvent().transition(EventStatus.PUBLISHED);
+    r.getEvent().transition(EventStatus.REGISTRATION_OPEN);
+    r.promote(r.getEvent().getEndDateTime().minusNanos(1));
     assertThat(r.getStatus()).isEqualTo(RegistrationStatus.REGISTERED);
+  }
+
+  @Test
+  void aWaitlistedRegistrationCannotBePromotedAtEventEnd() {
+    EventRegistration r = registration(RegistrationStatus.WAITLISTED);
+    r.getEvent().transition(EventStatus.PUBLISHED);
+    r.getEvent().transition(EventStatus.REGISTRATION_OPEN);
+    assertThatThrownBy(() -> r.promote(r.getEvent().getEndDateTime()))
+        .isInstanceOf(BusinessRuleException.class);
+    assertThat(r.getStatus()).isEqualTo(RegistrationStatus.WAITLISTED);
   }
 
   @Test

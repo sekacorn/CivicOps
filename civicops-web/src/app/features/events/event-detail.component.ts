@@ -1,9 +1,12 @@
 import { HttpErrorResponse } from "@angular/common/http";
 import {
+  ChangeDetectorRef,
   Component,
   DestroyRef,
+  effect,
   ElementRef,
   inject,
+  NgZone,
   OnInit,
   signal,
   viewChild,
@@ -179,6 +182,12 @@ import { FormFeedbackDirective } from "../form-feedback.directive";
               </button>
             </form>
           </section>
+        } @else if (
+          canManage() &&
+          e.status === "REGISTRATION_OPEN" &&
+          registrationEnded(e)
+        ) {
+          <p role="status">Registration has ended for this event.</p>
         } @else if (!canReadRegistrations()) {
           <section class="panel" aria-labelledby="my-registration">
             <h2 id="my-registration">My registration</h2>
@@ -317,7 +326,7 @@ import { FormFeedbackDirective } from "../form-feedback.directive";
               ? 'You will give up your seat or your place on the waiting list.'
               : 'Remove ' +
                 registration.attendeeName +
-                ' from this event? Any available seat goes to the next person waiting.'
+                ' from this event? Before the event ends, a released seat goes to the next person waiting.'
           "
           confirmLabel="Confirm cancellation"
           (cancelled)="pendingCancel.set(null)"
@@ -411,6 +420,8 @@ export class EventDetailComponent implements OnInit {
   private readonly errors = inject(ApiErrorService);
   readonly context = inject(OrganizationContextService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly changeDetector = inject(ChangeDetectorRef);
+  private readonly zone = inject(NgZone);
   private readonly feedback = viewChild<ElementRef<HTMLElement>>("feedback");
   private currentRequest?: Subscription;
   readonly busy = signal(false);
@@ -435,6 +446,27 @@ export class EventDetailComponent implements OnInit {
     attendeeEmail: ["", [Validators.required, Validators.email]],
     attendeePhone: [""],
   });
+  constructor() {
+    // Refresh an idle page at the cutoff without polling or keeping Angular unstable.
+    effect((onCleanup) => {
+      const event = this.event();
+      if (!event || event.status !== "REGISTRATION_OPEN") return;
+      const cutoff = this.registrationCutoff(event);
+      if (cutoff <= Date.now()) return;
+      let timer: ReturnType<typeof setTimeout>;
+      const refresh = () => {
+        const delay = cutoff - Date.now();
+        if (delay > 0) {
+          // Browsers clamp delays longer than a signed 32-bit integer.
+          timer = setTimeout(refresh, Math.min(delay, 2_147_483_647));
+        } else {
+          this.changeDetector.markForCheck();
+        }
+      };
+      this.zone.runOutsideAngular(refresh);
+      onCleanup(() => clearTimeout(timer));
+    });
+  }
   ngOnInit() {
     this.route.paramMap
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -516,12 +548,24 @@ export class EventDetailComponent implements OnInit {
         },
       });
   }
+  private registrationCutoff(e: EventDetail) {
+    // The optional deadline includes its last millisecond. The event end is exclusive.
+    return Math.min(
+      Date.parse(e.endDateTime),
+      e.registrationDeadline
+        ? Date.parse(e.registrationDeadline) + 1
+        : Infinity,
+    );
+  }
+  registrationEnded(e: EventDetail) {
+    const cutoff = this.registrationCutoff(e);
+    return !Number.isFinite(cutoff) || Date.now() >= cutoff;
+  }
   canRegister(e: EventDetail) {
     return (
       e.status === "REGISTRATION_OPEN" &&
       e.registrationRequired &&
-      (!e.registrationDeadline ||
-        Date.parse(e.registrationDeadline) >= Date.now()) &&
+      !this.registrationEnded(e) &&
       (this.report()?.remainingCapacity !== 0 || e.waitlistEnabled)
     );
   }
@@ -591,7 +635,9 @@ export class EventDetailComponent implements OnInit {
     );
   }
   register() {
-    if (this.registrationForm.invalid) return;
+    const event = this.event();
+    if (!event || !this.canRegister(event) || this.registrationForm.invalid)
+      return;
     const v = this.registrationForm.getRawValue();
     this.load(
       undefined,
@@ -607,6 +653,8 @@ export class EventDetailComponent implements OnInit {
     );
   }
   selfRegister() {
+    const event = this.event();
+    if (!event || !this.canRegister(event)) return;
     this.load(
       undefined,
       this.api

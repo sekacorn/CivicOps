@@ -70,29 +70,52 @@ async function signIn(page: Page) {
   for (const org of organizations) {
     const scope = "organizations/" + org.id + "/";
     endpoints[scope + "event-reports/summary"] = {
-      openRegistrationEvents: 2, availableSeats: 12, unlimitedEvents: 1, activeWaitlist: 3,
+      totalEvents: 7,
+      upcomingEvents: 4,
+      openRegistrationEvents: 2,
+      availableSeats: 12,
+      unlimitedEvents: 1,
+      activeWaitlist: 3,
     };
     endpoints[scope + "volunteer-reports/summary"] = {
-      upcomingShifts: 1, openShiftCapacity: 3, approvedHours: 26, pendingHourEntries: 2,
+      upcomingShifts: 1,
+      openShiftCapacity: 3,
+      approvedHours: 26,
+      pendingHourEntries: 2,
     };
     endpoints[scope + "food-pantry-reports/inventory-summary"] = {
-      lowStockItemCount: 0, expiredLotCount: 1, expiringSoonLotCount: 0,
+      lowStockItemCount: 0,
+      expiredLotCount: 1,
+      expiringSoonLotCount: 0,
     };
     endpoints[scope + "equipment-reports/summary"] = {
-      overdueCheckouts: 0, checkedOutAssets: 2, maintenanceAssets: 0,
+      overdueCheckouts: 0,
+      checkedOutAssets: 2,
+      maintenanceAssets: 0,
     };
     endpoints[scope + "facility-reports/summary"] = {
-      pendingReservations: 0, approvedReservations: 0,
+      pendingReservations: 0,
+      approvedReservations: 0,
     };
-    endpoints[scope + "donation-reports/summary"] = { activeCampaigns: 1, totalDonations: 8 };
+    endpoints[scope + "donation-reports/summary"] = {
+      activeCampaigns: 1,
+      totalDonations: 8,
+    };
     endpoints[scope + "case-reports/summary"] = {
-      overdueTasks: 0, openCases: 0, inProgressCases: 0, onHoldCases: 0,
+      overdueTasks: 0,
+      openCases: 0,
+      inProgressCases: 0,
+      onHoldCases: 0,
     };
     endpoints[scope + "scholarship-reports/summary"] = {
-      activePrograms: 1, applicationsSubmitted: 0, applicationsUnderReview: 2,
+      activePrograms: 1,
+      applicationsSubmitted: 0,
+      applicationsUnderReview: 2,
     };
     endpoints[scope + "board-reports/summary"] = {
-      activeBoardMembers: 3, activeCommittees: 1, quorumFailures: 0,
+      activeBoardMembers: 3,
+      activeCommittees: 1,
+      quorumFailures: 0,
     };
     endpoints["organizations/" + org.id + "/grant-reports/summary"] = {
       totalGrants: 4,
@@ -234,7 +257,12 @@ test("inbox read actions describe their notice and preserve keyboard position", 
           read: false,
         })),
         more: false,
-        preferences: { events: true, deadlines: true, email: false, emailAvailable: false },
+        preferences: {
+          events: true,
+          deadlines: true,
+          email: false,
+          emailAvailable: false,
+        },
       },
     }),
   );
@@ -252,7 +280,9 @@ test("inbox read actions describe their notice and preserve keyboard position", 
   await expect(page.getByRole("link", { name: /cancelled/ })).toBeFocused();
 
   // Moving away before the reply must not pull focus back to the notice.
-  const preferences = page.getByLabel("Event cancellations and waitlist promotions");
+  const preferences = page.getByLabel(
+    "Event cancellations and waitlist promotions",
+  );
   await page.route("**/api/v1" + inbox + "/1/read", async (route) => {
     await preferences.focus();
     await route.fulfill({ status: 204 });

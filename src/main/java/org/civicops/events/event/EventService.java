@@ -132,7 +132,7 @@ public class EventService {
         r.linkedDonationCampaignId() == null
             ? e.getLinkedDonationCampaign()
             : campaign(org, r.linkedDonationCampaignId()));
-    if (r.capacity() != null) fillAvailableSeats(e);
+    if (r.capacity() != null) fillAvailableSeats(e, clock.instant());
     return EventDetailResponse.from(e);
   }
 
@@ -152,19 +152,20 @@ public class EventService {
   }
 
   /**
-   * Caller holds the event lock. Give existing attendees priority, then report space for a signup.
+   * Caller holds the event lock and supplies the same instant used for the eligibility check. Give
+   * existing attendees priority, then report space for a signup.
    */
-  public boolean fillAvailableSeats(EventRecord event) {
-    if (event.getCapacity() == null) return true;
+  public boolean fillAvailableSeats(EventRecord event, Instant now) {
+    if (event.getCapacity() == null) return event.acceptsRegistrations(now);
     long available = event.getCapacity() - registrations.countSeated(event.getId());
     if (available < 0)
       throw new BusinessRuleException(
           "CAPACITY_BELOW_ACTIVE_REGISTRATIONS",
           "Capacity cannot be lower than active registered attendees");
-    if (available == 0) return false;
+    if (available == 0 || !event.canPromoteWaitlist(now)) return false;
     for (EventRegistration registration :
         registrations.waitlisted(event.getId(), PageRequest.of(0, (int) available))) {
-      registration.promote();
+      registration.promote(now);
       var user = registration.getRegisteredUser();
       publisher.publishEvent(
           new WaitlistPromoted(
@@ -174,7 +175,7 @@ public class EventService {
               user == null ? null : user.getId()));
       available--;
     }
-    return available > 0;
+    return available > 0 && event.acceptsRegistrations(now);
   }
 
   private Grant grant(UUID org, UUID id) {

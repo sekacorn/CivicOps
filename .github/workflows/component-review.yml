@@ -41,7 +41,8 @@ jobs:
           set -euo pipefail
           file="$RUNNER_TEMP/advisories.json"
           jq -e '.matches | type == "array"' "$file" >/dev/null
-          jq -r '"Advisory matches to review: " + (.matches | length | tostring)' "$file" >> "$GITHUB_STEP_SUMMARY"
+          jq -r '"Advisory matches: " + (.matches | length | tostring),
+            (.matches | group_by(.vulnerability.severity)[] | "  " + .[0].vulnerability.severity + ": " + (length | tostring))' "$file" | tee -a "$GITHUB_STEP_SUMMARY"
           urgent=$(jq '[.matches[] | select(.vulnerability.severity == "High" or .vulnerability.severity == "Critical")] | length' "$file")
           if (( urgent > 0 )); then
             echo "::warning::$urgent high or critical matches. Review applicability and remediation before distribution."

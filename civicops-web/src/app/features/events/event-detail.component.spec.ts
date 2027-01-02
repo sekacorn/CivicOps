@@ -82,7 +82,82 @@ describe("Event detail", () => {
     refresh();
     return { org, params, fixture, http, root, refresh, request, click };
   }
-  afterEach(() => TestBed.inject(HttpTestingController).verify());
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    vi.setSystemTime(new Date(event.startDateTime));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    TestBed.inject(HttpTestingController).verify();
+  });
+
+  it.each(["VOLUNTEER", "EVENT_COORDINATOR"])(
+    "closes registration at the event end without an optional deadline for %s",
+    (role) => {
+      const staff = role === "EVENT_COORDINATOR";
+      const label = staff ? "Register attendee" : "Register myself";
+      vi.setSystemTime(Date.parse(event.endDateTime) - 1);
+      const { fixture, request, root } = render(role);
+      const component = fixture.componentInstance;
+      if (staff) {
+        request("/registrations").flush({ content: [], totalElements: 0 });
+        component.registrationForm.setValue({
+          attendeeName: "Guest",
+          attendeeEmail: "guest@example.org",
+          attendeePhone: "",
+        });
+      } else {
+        request("/registrations/me").flush(null, {
+          status: 404,
+          statusText: "Not found",
+        });
+      }
+      fixture.detectChanges();
+      expect(root.textContent).toContain(label);
+      vi.advanceTimersByTime(1);
+      // A submission queued before the page refresh must never issue a request.
+      if (staff) component.register();
+      else component.selfRegister();
+      fixture.detectChanges();
+      expect(root.textContent).not.toContain(label);
+      vi.advanceTimersByTime(1);
+      fixture.detectChanges();
+      expect(root.textContent).not.toContain(label);
+    },
+  );
+
+  it("keeps the optional signup deadline inclusive", () => {
+    const { fixture, request, root } = render("VOLUNTEER");
+    const missing = { status: 404, statusText: "Not found" };
+    request("/registrations/me").flush(null, missing);
+    fixture.componentInstance.load();
+    request("").flush({ ...event, registrationDeadline: event.startDateTime });
+    request("/report").flush({ remainingCapacity: 1 });
+    request("/registrations/me").flush(null, missing);
+    fixture.detectChanges();
+    expect(root.textContent).toContain("Register myself");
+    vi.advanceTimersByTime(1);
+    fixture.detectChanges();
+    expect(root.textContent).not.toContain("Register myself");
+  });
+
+  it("allows an existing registration to be cancelled after the event ends", () => {
+    vi.setSystemTime(Date.parse(event.endDateTime) + 1);
+    const { fixture, request, click, refresh, root } = render("VOLUNTEER");
+    request("/registrations/me").flush({ ...row, status: "REGISTERED" });
+    fixture.detectChanges();
+    click("Cancel my registration");
+    click("Confirm cancellation");
+    request("/registrations/me/cancel").flush({ ...row, status: "CANCELLED" });
+    refresh();
+    request("/registrations/me").flush(null, {
+      status: 404,
+      statusText: "Not found",
+    });
+    fixture.detectChanges();
+    expect(root.textContent).toContain("Your registration was cancelled.");
+    expect(root.textContent).not.toContain("Register myself");
+  });
 
   it("refreshes a member's own status and report after joining and cancelling the waitlist", () => {
     const { fixture, request, root, click, refresh } = render("VOLUNTEER");

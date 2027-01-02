@@ -157,7 +157,14 @@ public class EventRecord extends BaseEntity {
   public boolean acceptsRegistrations(Instant now) {
     return status == EventStatus.REGISTRATION_OPEN
         && registrationRequired
+        && now.isBefore(endDateTime)
         && (registrationDeadline == null || !now.isAfter(registrationDeadline));
+  }
+
+  /** The signup deadline closes new entries. It does not disqualify people already waiting. */
+  public boolean canPromoteWaitlist(Instant now) {
+    return (status == EventStatus.REGISTRATION_OPEN || status == EventStatus.REGISTRATION_CLOSED)
+        && now.isBefore(endDateTime);
   }
 
   public void transition(EventStatus target) {

@@ -70,7 +70,7 @@ public class EventRegistrationService {
       throw new ConflictException(
           "DUPLICATE_REGISTRATION", "Email already has an active registration");
     RegistrationStatus status =
-        events.fillAvailableSeats(event)
+        events.fillAvailableSeats(event, now)
             ? RegistrationStatus.REGISTERED
             : (event.isWaitlistEnabled() ? RegistrationStatus.WAITLISTED : null);
     if (status == null)
@@ -143,7 +143,7 @@ public class EventRegistrationService {
   private RegistrationDetailResponse cancel(EventRecord event, EventRegistration r) {
     RegistrationStatus before = r.getStatus();
     r.cancel();
-    if (before == RegistrationStatus.REGISTERED) events.fillAvailableSeats(event);
+    if (before == RegistrationStatus.REGISTERED) events.fillAvailableSeats(event, clock.instant());
     return RegistrationDetailResponse.from(r);
   }
 

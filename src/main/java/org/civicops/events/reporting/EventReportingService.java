@@ -45,25 +45,31 @@ public class EventReportingService {
             .toInstant();
     var selected = events.attendanceCounts(org, lower, upper);
     Instant now = clock.instant();
-    long open = 0, completed = 0, seated = 0, waitlisted = 0;
+    long upcoming = 0, open = 0, completed = 0, seated = 0, waitlisted = 0;
     long availableSeats = 0, unlimitedEvents = 0, activeWaitlist = 0;
     for (var counts : selected) {
       EventRecord event = counts.getEvent();
       seated += counts.getSeated();
       waitlisted += counts.getWaiting();
-      if (event.getStatus() == EventStatus.COMPLETED) completed++;
-      if (event.getStatus() == EventStatus.REGISTRATION_OPEN) open++;
-      // Preserve historical registration counts, but omit terminal events from actionable totals.
-      if (event.getStatus() == EventStatus.COMPLETED || event.getStatus() == EventStatus.CANCELLED)
-        continue;
-      activeWaitlist += counts.getWaiting();
+      switch (event.getStatus()) {
+        case PUBLISHED, REGISTRATION_OPEN, REGISTRATION_CLOSED -> {
+          if (event.getStartDateTime().isAfter(now)) upcoming++;
+        }
+        case COMPLETED -> completed++;
+        case DRAFT, CANCELLED -> {
+          // Count these only in historical totals.
+        }
+      }
+      if (event.canPromoteWaitlist(now)) activeWaitlist += counts.getWaiting();
       if (event.acceptsRegistrations(now)) {
+        open++;
         if (event.getCapacity() == null) unlimitedEvents++;
         else availableSeats += Math.max(0, event.getCapacity() - counts.getSeated());
       }
     }
     return new EventSummaryReportResponse(
         selected.size(),
+        upcoming,
         open,
         seated,
         waitlisted,

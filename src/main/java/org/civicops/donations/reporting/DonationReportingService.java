@@ -63,22 +63,41 @@ public class DonationReportingService {
             .findByIdAndOrganizationId(id, org)
             .orElseThrow(() -> new ResourceNotFoundException("DonationCampaign", id));
     Object[] row = donations.campaignTotals(org, id, DonationStatus.RECORDED).getFirst();
-    BigDecimal raised = money(row[0]), goal = money(c.getGoalAmount());
+    return campaignSummary(c, money(row[0]), number(row[1]).longValue());
+  }
+
+  private static CampaignFinancialSummaryResponse campaignSummary(
+      DonationCampaign c, BigDecimal raised, long donationCount) {
+    BigDecimal goal = money(c.getGoalAmount());
     BigDecimal remaining = goal.subtract(raised).max(BigDecimal.ZERO);
     return new CampaignFinancialSummaryResponse(
-        id,
+        c.getId(),
         c.getName(),
         goal,
         raised,
         money(remaining),
         Money.percent(raised, goal),
-        number(row[1]).longValue());
+        donationCount);
   }
 
   @Transactional(readOnly = true)
   public List<CampaignFinancialSummaryResponse> byCampaign(UUID org) {
-    return campaigns.findAllByOrganizationId(org).stream()
-        .map(c -> campaign(org, c.getId()))
+    // Preserve the repository's campaign order and include campaigns with no recorded gifts.
+    var ordered = campaigns.findAllByOrganizationId(org);
+    if (ordered.isEmpty()) return List.of();
+    Map<UUID, DonationRepository.CampaignTotal> totals = new HashMap<>();
+    for (var total : donations.totalsByCampaign(org, DonationStatus.RECORDED)) {
+      totals.put(total.getCampaignId(), total);
+    }
+    return ordered.stream()
+        .map(
+            campaign -> {
+              var total = totals.get(campaign.getId());
+              return campaignSummary(
+                  campaign,
+                  money(total == null ? BigDecimal.ZERO : total.getRaised()),
+                  total == null ? 0 : total.getDonationCount());
+            })
         .toList();
   }
 
